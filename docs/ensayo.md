@@ -61,7 +61,7 @@ Las mediciones, precios, plazos y autorizaciones que siguen corresponden a las p
 
 ### Interior 3D · 15 de diciembre de 2026
 
-En la instalación limpia de `d6e8a4c` pasaron 61 pruebas de Node. Se verificaron el apoyo y las medidas de los 32 modelos y se muestrearon 306 trayectos entre ambientes, fichas y pasillo. Los cinco ensayos de navegador terminaron sin errores de consola con datos locales.
+En una instalación limpia del prototipo previo pasaron 61 pruebas de Node. Se verificaron el apoyo y las medidas de los 32 modelos y se muestrearon 306 trayectos entre ambientes, fichas y pasillo. Los cinco ensayos de navegador terminaron sin errores de consola con datos locales.
 
 En [el interior](http://127.0.0.1:4173/?vista=3d), observa la sombra del olivo sobre la pared al acercarte y el reflejo del sofá en la pantalla del televisor al girar. Al cambiar un mueble se recalcula la luz indirecta. Durante el movimiento se mantienen las sombras suaves y los reflejos. Al detenerte se suavizan los bordes con muestras adicionales. La luz indirecta y los reflejos de la cocina son aproximaciones. Las referencias ilustrativas solo se usan para presentar estilos.
 
