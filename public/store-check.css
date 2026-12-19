@@ -1,0 +1,80 @@
+/* Verificación de la propuesta completa antes del detalle por producto. */
+.store-check:not(:empty) {
+  margin-bottom:12px;
+  border-bottom:1px solid var(--rule);
+  padding:0 0 13px;
+  color:#123d34;
+  font-size:12px;
+  line-height:1.45;
+  font-variant-numeric:tabular-nums;
+  overflow-wrap:anywhere;
+}
+.store-check [hidden] { display:none!important }
+.store-check .check-amount,.store-check .check-live {
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  gap:4px 10px;
+  flex-wrap:wrap;
+}
+.store-check .check-amount b,.store-check .check-amount strong {font-size:13px;letter-spacing:-.018em;font-weight:750}
+.store-check .check-amount span {font-weight:620;color:#445d50}
+.store-check small {color:#476057;font-weight:545;font-size:11.5px;margin:1px 0 0;line-height:1.45}
+.store-check .check-note {margin-top:4px}
+.store-check button {font-weight:700;font-size:12px}
+.store-check [data-store-check=start],.store-check [data-store-check=retry] {
+  width:100%;
+  min-height:42px;
+  padding:9px 12px;
+  margin-top:10px;
+  justify-content:space-between;
+  background:#123b34;
+  color:#fffdf7;
+  font-size:13px;
+}
+.store-check [data-store-check=start]:hover,.store-check [data-store-check=retry]:hover {background:#235849}
+.store-check [data-store-check=start] svg {width:16px}
+.store-check [data-store-check=progress]:not(:empty) {margin-top:9px;font-weight:630;color:#34554a;font-size:11.5px}
+.store-check .check-live:has([data-store-check=stop]:not([hidden])) {
+  margin-top:10px;
+  padding:1px 6px 1px 11px;
+  border:1px solid #1e4d3c40;
+  background:#fffefa;
+  border-radius:6px;
+  align-items:center;
+}
+.store-check .check-live:has([data-store-check=stop]:not([hidden])) span {margin:0;font-size:12px}
+.store-check [data-store-check=stop] {padding:6px;min-height:38px;color:#8d4025}
+.store-check .check-row {border-top:1px solid #1c443521;margin-top:9px;padding-top:8px}
+.store-check .check-alert {color:#914323;font-weight:680}
+.store-check .check-ok {color:#15533e;font-weight:700}
+.store-check .check-row a,.store-check [data-check-alternative],.store-check [data-store-check=sample] {
+  font-size:11.5px;
+  min-height:30px;
+  justify-content:start;
+  color:#234b3f;
+  padding:3px 0;
+  gap:4px;
+  text-decoration:underline;
+  text-underline-offset:3px;
+}
+.store-check [data-check-alternative] svg {width:14px}
+.store-check .check-row a {display:inline;padding:0}
+.store-check .check-row a svg {width:12px;height:12px;vertical-align:middle}
+.store-check .check-total {background:#113e34;color:#fffef7;border-radius:5px;padding:9px 10px;margin-top:8px}
+.store-check .check-total small {color:inherit}
+.store-check .check-total strong {font-size:16px}
+.store-check fieldset {border:0;min-width:0;padding:0;margin:9px 0 0}
+.store-check legend {font-weight:680;font-size:11.5px;padding:0}
+.store-check .check-consent {display:flex;gap:4px 10px;flex-wrap:wrap}
+.store-check label {margin:0;font-size:12px;font-weight:650}
+.store-check .check-consent label {display:flex;gap:6px;align-items:center;cursor:pointer;min-height:36px}
+.store-check input[type=checkbox] {width:17px;height:17px;margin:0;padding:0;accent-color:#123b34;flex:none}
+.store-check .check-address .address-head {margin-top:1px;padding-top:4px;gap:0 9px}
+.store-check .check-address .point-street {display:grid;grid-template-columns:minmax(0,1fr) minmax(72px,29%);gap:8px;margin-top:6px}
+.store-check .point-street input {
+  width:100%;min-width:0;margin:4px 0 0;padding:9px 8px;font-size:14px;font-weight:550;
+  color:#173b31;background:#fffefa;border-radius:5px;border:1px solid #1e4c3940;
+}
+.store-check .point-street input:focus-visible {border-color:#154d40;outline:none;box-shadow:0 0 0 3px #164b391a}
+@media (max-width:759px) { .store-check .point-street input {font-size:16px} }

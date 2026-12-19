@@ -1,0 +1,144 @@
+/* El editor comparte el área de la planta. La zona de opciones se desplaza
+   con independencia del total y de las dos rutas de edición. */
+@media screen {
+  aside.edit:has(.market-brief) {
+    --pad-edit:clamp(16px,1.6vw,24px);
+    display:flex; flex-direction:column; padding:0 var(--pad-edit); overflow:hidden;
+    background:var(--paper); color:var(--ink);
+  }
+  .edit .brief-header.row { margin:0 -8px 0 0; padding-top:12px; gap:12px; }
+  .edit .brief-header small {
+    font:480 25px/1.1 var(--font); color:var(--ink); text-transform:none; letter-spacing:-.035em;
+    min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-top:5px;
+  }
+  .edit .brief-header .round { color:var(--muted); width:34px; height:34px; flex:none; }
+  .editor-nav { display:flex; gap:24px; border-bottom:1px solid var(--rule); }
+  .editor-nav button { padding:10px 0 12px; font-size:13px; color:var(--muted); border-radius:0; }
+  .editor-nav svg { width:16px; height:16px; }
+  .editor-nav button:hover { background:transparent; color:var(--ink); }
+  .market-brief { display:flex; flex-direction:column; min-height:0; margin-inline:calc(0px - var(--pad-edit)); }
+  .market-brief .brief-options,.market-brief .conversation {
+    overflow:auto; overscroll-behavior:contain; scrollbar-width:thin;
+    padding-inline:var(--pad-edit);
+    scroll-padding:12px; min-height:0;
+  }
+  .market-brief .submit-row {
+    flex:none; margin:0 var(--pad-edit); padding:10px 0 var(--pad-edit); border-top:1px solid var(--rule);
+    position:static; background:transparent;
+  }
+  .market-brief .acknowledge { margin-inline:var(--pad-edit); }
+  .market-brief .submit-row:not(:has(.preview-price))::before { content:""; display:block; height:31px; }
+  .market-brief .preview-price {
+    border:0; font-size:12px; line-height:1.38; font-weight:600; padding:0 0 6px;
+    color:var(--muted); gap:5px;
+  }
+  .market-brief .preview-price b { font-size:18px; color:var(--ink); letter-spacing:-.035em; font-variant-numeric:tabular-nums; }
+  .market-brief .submit-row button { justify-content:space-between; padding:12px 18px; min-height:47px; }
+  .market-brief .submit-row button:hover svg { transform:translateX(3px); }
+  .edit .styles.palettes {
+    display:grid; grid-template-columns:repeat(4,minmax(0,1fr));
+    gap:9px 8px; margin:17px 0;
+  }
+  .edit .styles.palettes button { padding:0; min-width:0; font-size:clamp(10px,.81vw,12px); letter-spacing:-.02em; border:0; }
+  .edit .styles.palettes button:hover { background:transparent; }
+  .edit .styles.palettes span {
+    display:block; position:relative; height:clamp(40px,6dvh,66px); background-size:cover;
+    background-position:center; border-radius:4px; outline-offset:2px;
+    box-shadow:inset 0 0 0 1px #23130012; transition:opacity .2s;
+  }
+  .edit .styles.palettes button[aria-pressed=true] span { outline:2px solid var(--bronze); }
+  .edit .styles.palettes button[aria-pressed=true] { font-weight:780; }
+  .edit .styles.palettes button[aria-pressed=false]:hover span { opacity:.84; outline:1px solid #977665; }
+  .edit .styles.palettes span svg {
+    position:absolute; right:4px; bottom:4px; width:16px; height:16px; padding:2px;
+    border-radius:50%; color:var(--ink); background:var(--paper); stroke-width:2.4;
+  }
+  .chat-start h2 { line-height:1.06; margin:24px 0 16px; text-wrap:balance; }
+  .chat-tip {
+    display:flex; gap:12px; text-align:left; border-bottom:1px solid var(--rule);
+    width:100%; border-radius:0; padding:14px 0; font-size:13px; line-height:1.45; font-weight:610;
+  }
+  .chat-tip span { flex:1; text-wrap:pretty; }
+  .chat-tip svg { width:17px; height:17px; }
+  .chat-tip svg:last-child { width:15px; height:15px; margin-right:2px; }
+  .chat-start .chat-tip:hover { color:var(--rust); }
+  .chat-start .chat-tip:hover svg:last-child { transform:translate(2px,-2px); }
+  .chat-info { display:flex; align-items:center; gap:8px; margin:20px 0 10px; color:var(--muted); font-size:12px; font-weight:620; }
+  .chat-tone { width:26px; height:22px; flex:none; background-size:cover; background-position:center; border-radius:3px; }
+  .chat-info button { margin-left:auto; padding:4px 0; font-size:11px; color:var(--rust); white-space:nowrap; }
+  .market-brief .chat-field { margin:0 0 10px; padding:14px; border-radius:9px; border:1px solid #afbeb5; background:#fffefa; }
+  .market-brief .chat-field:focus-within { border-color:#315e4d; box-shadow:0 0 0 3px #305d4e17; }
+  .market-brief .chat-field textarea {
+    min-height:52px; max-height:136px; font-size:15px; font-weight:540; display:block;
+    resize:none; field-sizing:content;
+  }
+  .market-brief .chat-field textarea:focus-visible { outline:0; box-shadow:none; }
+  .chat-field textarea::placeholder { color:#6f786f; }
+  .chat-field .row { gap:6px; justify-content:flex-end; margin-top:7px; }
+  .chat-model { position:relative; margin-right:auto; max-width:65%; min-width:0; }
+  .chat-model select {
+    appearance:none; width:100%; background:#f2f1eb; color:var(--ink); padding:9px 31px 9px 12px;
+    min-width:0; text-overflow:ellipsis; font-size:12px; font-weight:650; cursor:pointer; border-radius:5px;
+  }
+  .chat-model svg { pointer-events:none; position:absolute; right:8px; top:calc(50% - 8px); width:16px; height:16px; transform:rotate(90deg); }
+  .market-brief .chat-field .round { width:38px; height:38px; min-height:0; padding:0; margin:0; flex:none; }
+  .chat-field .round svg { width:18px; height:18px; }
+  .chat-field .round.primary svg { transform:rotate(-90deg); }
+  .chat-field .round.primary:hover svg { transform:translateY(-2px) rotate(-90deg); }
+  .edit .chat-privacy { margin:0 0 16px; display:flex; align-items:center; gap:6px; font-size:11px; }
+  .chat-log {
+    max-height:clamp(190px,40dvh,500px); overflow:auto; overscroll-behavior:contain;
+    display:flex; flex-direction:column-reverse; gap:20px; scrollbar-width:thin; padding:16px 0;
+  }
+  .chat-log p { margin:0; line-height:1.55; overflow-wrap:anywhere; font-size:13px; white-space:pre-line; }
+  .chat-log .asked { background:var(--soft); color:var(--ink); margin:0 0 12px auto; max-width:87%; width:fit-content; padding:9px 14px; border-radius:12px 12px 2px 12px; }
+  .chat-log .reply { padding-right:8px; }
+  .chat-log small { display:block; font-size:10.5px; margin-top:4px; color:var(--muted); }
+  .chat-log .warning { padding:7px; border-radius:4px; }
+  .edit .chat-note { margin:8px 0 0; color:var(--muted); font-size:12px; }
+}
+@media screen and (max-height:799px), screen and (max-width:759px) {
+  .edit .brief-header.row { padding-top:7px; }
+  .edit .brief-header small { font-size:21px; }
+  .editor-nav button { padding:5px 0 9px; font-size:12px; }
+  .edit .styles.palettes { margin:12px 0; gap:7px 8px; }
+  .edit .styles.palettes span { height:34px; }
+  .edit .styles.palettes button { font-size:10.5px; gap:4px; }
+  .chat-log { max-height:clamp(145px,29dvh,228px); padding-block:10px; }
+  .chat-start h2 { font-size:27px; margin:15px 0 7px; }
+  .chat-tip { padding:9px 0; font-size:12px; }
+  .chat-info { margin:12px 0 8px; }
+  .market-brief .chat-field { padding:10px; margin-bottom:8px; }
+  .market-brief .chat-field textarea { min-height:42px; font-size:14px; }
+  .edit .chat-privacy { margin-bottom:10px; }
+  .market-brief .submit-row { padding:6px 0 12px; }
+  .market-brief .submit-row:not(:has(.preview-price))::before { height:22px; }
+  .market-brief .preview-price { padding:0; font-size:11px; }
+  .market-brief .preview-price b { font-size:16px; }
+  .market-brief .submit-row button { min-height:41px; padding:8px 14px; font-size:14px; }
+}
+@media screen and (min-width:760px) and (max-height:680px) {
+  aside.edit:has(.market-brief) { top:68px; max-height:calc(100dvh - 80px); }
+  .edit .styles.palettes { margin:9px 0; gap:6px 8px; }
+  .edit .styles.palettes span { height:31px; }
+}
+@media screen and (max-width:759px) {
+  .market-brief .chat-field textarea { font-size:16px; min-height:48px; }
+  .edit .styles.palettes button { font-size:clamp(9px,2.7vw,12px); }
+  .edit .brief-header.row { min-height:39px; }
+  .market-brief .submit-row { padding-bottom:max(12px,env(safe-area-inset-bottom)); }
+}
+/* Mantener la caja de texto a mano también en ventanas bajas. */
+@media screen and (max-height:690px) {
+  .chat-start h2 { display:none; }
+  .chat-tip { padding-block:6px; line-height:1.35; min-height:42px; }
+  .chat-info { margin-block:8px 6px; }
+  .market-brief .chat-field { padding:8px 10px; margin-bottom:6px; }
+  .market-brief .chat-field textarea { min-height:36px; }
+  .chat-field .row { margin-top:4px; }
+  .edit .chat-privacy { margin-bottom:7px; }
+}
+@media screen and (max-width:759px) and (max-height:780px) {
+  aside.edit:has(.conversation) { max-height:min(calc(100dvh - 63px), max(465px,79dvh)); }
+  body.with-panel:has(.conversation) #stage { bottom:min(calc(100dvh - 63px), max(465px,79dvh)); }
+}

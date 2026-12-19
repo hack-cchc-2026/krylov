@@ -1,0 +1,39 @@
+@media screen {
+  .market-brief .brief-options budget-uf details {
+    margin: 2px 0 calc(-.5 * var(--brief-gap));
+    color: var(--muted);
+  }
+  .market-brief .brief-options budget-uf summary {
+    justify-content: start;
+    width: fit-content;
+    gap: 10px;
+    font-weight: 620;
+    min-height: 28px;
+  }
+  .market-brief .brief-options budget-uf summary:hover { color: var(--ink); }
+  budget-uf .uf-row {
+    display: grid;
+    grid-template-columns: 2fr 3fr;
+    gap: 8px;
+  }
+  .market-brief .brief-options budget-uf label.brief-control {
+    padding-left: var(--inset-control);
+    color: var(--muted);
+  }
+  .market-brief budget-uf input[inputmode] { font-size: 16px; }
+  .market-brief budget-uf .brief-control:has(input[aria-invalid=true]) { border-color: var(--rust); }
+  budget-uf button {
+    padding: 0 4px;
+    color: var(--ink);
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+    border: 1px solid var(--ink);
+    border-radius: 6px;
+    background: var(--soft);
+  }
+  budget-uf button:enabled:hover { background: var(--ink); color: var(--paper); }
+  #uf-info { padding: 6px 0 4px; font-size: 12px; }
+  #uf-info a { padding: 4px; gap: 3px; text-decoration: underline; text-underline-offset: 2px; color: var(--ink); }
+  #uf-info svg { width: 13px; height: 13px; vertical-align: -.15em; }
+  budget-uf:has(input[aria-invalid=true]) #uf-info { color: var(--rust); }
+}

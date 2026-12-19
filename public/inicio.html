@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#201e18">
+  <meta name="description" content="Con los planos de tu proyecto, el agente de IA de HABITA amuebla cada departamento en 3D según las necesidades y el presupuesto de cada comprador.">
+  <title>HABITA · Personalización 3D para inmobiliarias</title>
+  <link rel="icon" href="/atelier/portada/h.svg">
+  <link rel="preload" href="/type/display/instrument-sans-latin-standard-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/typography.css">
+  <link rel="stylesheet" href="/inicio.css">
+  <link rel="stylesheet" href="/site-header.css">
+  <link rel="stylesheet" href="/design-brief.css">
+  <script src="/inicio.js" type="module"></script>
+</head>
+<body>
+  <svg class="icons" aria-hidden="true" width="0" height="0">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M2 12h19m-7-7 7 7-7 7"/></symbol>
+    <symbol id="open" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></symbol>
+    <symbol id="slide" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5"/></symbol>
+  </svg>
+  <main>
+    <section class="cover" aria-labelledby="headline" id="inicio">
+      <header class="site-header"></header>
+      <div class="interiors" id="room">
+        <img class="shown" width="3264" height="2040" src="/atelier/portada/pilot-natural.webp" srcset="/atelier/portada/pilot-natural-sm.webp 1616w, /atelier/portada/pilot-natural.webp 3264w" sizes="(max-aspect-ratio: 8/5) 160svh, 100vw" alt="Interior de la unidad 604 con ventanal hacia la cordillera" fetchpriority="high" data-look="natural" data-room="living">
+      </div>
+      <div class="lead">
+        <h1 id="headline">¿El mismo piloto<br>para cien familias?</h1>
+        <p>Muéstrale a cada comprador cómo viviría en el departamento que le interesa. El agente de IA de HABITA lo amuebla en 3D según su rutina y presupuesto.</p>
+        <div id="design"></div>
+      </div>
+      <button class="switch-piece" aria-controls="room" type="button">
+        <span aria-hidden="true"></span><span>Cambiar sofá</span>
+      </button>
+      <div class="controls">
+        <div class="caption">
+          <div class="plan" role="group" aria-label="Elegir ambiente en el plano">
+            <svg viewBox="0 0 160 120" aria-hidden="true">
+              <path class="apartment" d="M4 116V4h59m18 0h75v112M60 4v18m0 17v56m-56-45h56"/>
+              <path class="details" d="M4 114h52m5 0h95M4 118h152M62 5v17a18 18 0 0 0 18-17M59 23H44a15 15 0 0 0 15 15M60 95h15a16 16 0 0 1-15 15M84 4v13h72M24 5v44M8 41V9h13v32M39 108V98H10v10zM7 66h42v30H7zM15 68v25m54-30v37m66-37h18v41h-18zM117 73v20h-11V73z"/>
+              <circle cx="116" cy="42" r="9" class="details"/>
+            </svg>
+            <button data-view="living" aria-label="Living" aria-controls="room" aria-pressed="true"></button>
+            <button data-view="kitchen" aria-label="Cocina" aria-controls="room" aria-pressed="false"></button>
+            <button data-view="bedroom" aria-label="Dormitorio" aria-controls="room" aria-pressed="false"></button>
+          </div>
+          <div class="where" aria-live="polite" aria-atomic="true">
+            <a href="/?vista=3d&amp;ambiente=piloto" aria-label="Recorrer el living de Olivo 604 en 3D"><span>Living</span> <svg aria-hidden="true"><use href="#open"/></svg></a>
+            <small>Olivo 604 · Ñuñoa <span>· 42,6 m²</span></small>
+          </div>
+          <div class="turn" role="group" aria-label="Cambiar de ambiente">
+            <button aria-label="Ambiente anterior" aria-controls="room" data-step="-1"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+            <button aria-label="Ambiente siguiente" aria-controls="room" data-step="1"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
+          </div>
+        </div>
+        <div class="finishes" role="group" aria-label="Cambiar estilo de la unidad">
+          <span class="name" aria-live="polite" aria-atomic="true">Estilo <b>Natural</b></span>
+          <button type="button" data-style="natural" aria-pressed="true" aria-label="Natural" title="Natural"></button>
+          <button type="button" data-style="clay" aria-pressed="false" aria-label="Arcilla" title="Arcilla"></button>
+          <button type="button" data-style="olive" aria-pressed="false" aria-label="Oliva" title="Oliva"></button>
+        </div>
+      </div>
+    </section>
+
+    <section id="personalizar" class="story" aria-labelledby="question">
+      <div class="story-text">
+        <h2 id="question">Cómo funciona</h2>
+        <ol class="process">
+          <li><h3>Carga tu proyecto</h3><p>Importa el inventario de departamentos y sube un plano por tipología.</p></li>
+          <li><h3>Diseña con el comprador</h3><p>Elige la unidad junto al comprador. HABITA revisa qué muebles caben y cuánto cuestan en tiendas chilenas.</p></li>
+          <li><h3>Ofrece una alternativa</h3><p>Si alguien más reserva esa unidad, elige otra del proyecto y muéstrasela amoblada en la misma visita.</p></li>
+        </ol>
+        <a class="walkthrough" href="/?vista=3d&amp;ambiente=ventana">Personalizar en 3D <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+      <div class="experiment">
+        <div class="example" id="situacion">
+          <video muted playsinline preload="none" poster="/atelier/portada/armado.webp" width="1440" height="900" aria-label="Armado en 3D de Olivo 604, desde la planta vacía hasta el interior amoblado"></video>
+          <button type="button" class="play-build" aria-label="Ver armado"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4 19 12 7 20Z"/></svg><span>Ver armado</span></button>
+          <img width="1616" height="1010" loading="lazy" src="/atelier/portada/baseline.webp" alt="Living y comedor amoblados junto al ventanal">
+        </div>
+        <p class="answer" aria-live="polite"></p>
+        <div class="configurations" role="group" aria-label="Comparar la misma unidad">
+          <button data-layout="empty" type="button" aria-controls="situacion" aria-pressed="false">Sin muebles</button>
+          <button data-layout="baseline" type="button" aria-controls="situacion" aria-pressed="true">Con HABITA</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="empezar" class="studio" aria-labelledby="start">
+      <div class="entry">
+        <h2 id="start">Empieza con tu plano</h2>
+        <a href="/unidades.html?nuevo=proyecto">
+          <span>Cargar un proyecto <small>Agrega unidades por piso o impórtalas desde un CSV.</small></span>
+          <svg aria-hidden="true"><use href="#open"/></svg>
+        </a>
+        <a href="/unidades.html?nuevo=departamento">
+          <span>Agregar un departamento <small>Sube el plano y fija un presupuesto en pesos o UF.</small></span>
+          <svg aria-hidden="true"><use href="#open"/></svg>
+        </a>
+        <a class="plan-example" href="/unidades.html?nuevo=departamento&amp;ejemplo=1">Usar plano de ejemplo · 65 m² <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+      </div>
+      <figure>
+        <div class="comparison" style="--cut:42%">
+          <img src="/atelier/portada/vacant.webp" alt="Planta de Olivo 604 sin muebles" width="1560" height="1200" loading="lazy">
+          <img class="furnished" src="/atelier/portada/furnished.webp" alt="La misma planta amoblada con estilo Natural" width="1560" height="1200" loading="lazy">
+          <input id="cut" type="range" min="0" max="100" value="42" aria-label="Porcentaje de planta sin muebles">
+          <span class="handle"><svg aria-hidden="true"><use href="#slide"/></svg></span>
+        </div>
+        <figcaption>
+          <button type="button" data-stop="100" aria-controls="cut" aria-pressed="false">Sin muebles</button>
+          <a href="/?vista=planta">Olivo 604 · 42,6 m² <svg aria-hidden="true"><use href="#open"/></svg></a>
+          <button type="button" data-stop="0" aria-controls="cut" aria-pressed="false">Amoblado</button>
+        </figcaption>
+      </figure>
+    </section>
+  </main>
+</body>
+</html>

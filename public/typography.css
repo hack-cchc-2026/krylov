@@ -1,0 +1,52 @@
+/* Una sola familia local para la portada, las unidades, el visor y Pedidos. */
+@font-face {
+  font-family: "Instrument Sans";
+  src: url(/type/display/instrument-sans-latin-standard-normal.woff2) format("woff2");
+  font-weight: 400 700;
+  font-stretch: 75% 100%;
+  font-display: swap;
+}
+
+:root {
+  --font: "Instrument Sans", system-ui, sans-serif;
+  --title-weight: 525;
+  --action-weight: 600;
+  --ink: #152f29;
+  --paper: #f8f7f2;
+  --muted: #52605a;
+  --copper: #9d4322;
+  --line: #1b3a3036;
+  --pill: 99px;
+  font-family: var(--font);
+  font-synthesis: none;
+}
+
+button, input, select, textarea, output, optgroup, option { font-family: var(--font); }
+button, a, summary { -webkit-tap-highlight-color: transparent; }
+input[inputmode=numeric], input[inputmode=decimal], input[type=date] { font-variant-numeric: tabular-nums; }
+
+.brand, .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: .51em;
+  line-height: 1;
+  letter-spacing: .19em;
+  font-weight: 680;
+}
+.brand svg, .wordmark svg { width: 1.25em; height: 1.25em; }
+
+/* La salida de una ficha y la de un diseño pendiente usan la misma acción. */
+@media screen {
+  #leave-viewer {
+    width:min(410px,92vw); padding:clamp(20px,3vw,32px);
+    background:var(--paper); color:var(--ink); border:0; border-radius:16px;
+  }
+  #leave-viewer::backdrop { background:#101f1bb0; }
+  #leave-viewer form, #leave-viewer h2 { margin:0; }
+  #leave-viewer h2 { font:var(--title-weight) 28px/1.05 var(--font); letter-spacing:-.04em; }
+  #leave-viewer p { font:470 15px/1.45 var(--font); color:var(--muted); margin:12px 0 24px; }
+  #leave-viewer form div { display:flex; flex-wrap:wrap; gap:8px; }
+  #leave-viewer button { flex:auto; min-height:44px; padding:10px 12px; font:580 14px/1.35 var(--font); border-radius:var(--pill); }
+  #leave-viewer button:not(.primary) {background:none;color:var(--ink)}
+  #leave-viewer button:not(.primary):hover {color:var(--copper)}
+}
