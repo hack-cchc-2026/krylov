@@ -1,0 +1,317 @@
+[
+  {
+    "kind": "bed",
+    "name": "Cama Europea Classique+ 2 plazas",
+    "supplier": "Rosen Chile",
+    "sku": "16015895",
+    "url": "https://www.rosen.cl/cama-europea-classique-2-plazas-150-x-200-cm.html",
+    "price": 449990,
+    "width": 150,
+    "depth": 200,
+    "height": 61,
+    "variant": 0,
+    "styles": [
+      "natural"
+    ],
+    "finish": "Base dividida y colchón zonificado",
+    "checkedAt": "2026-12-15T17:41:24.277Z",
+    "image": "https://www.rosen.cl/media/catalog/product/1/6/16015887-1_1.jpg",
+    "priceValidUntil": "2027-12-15"
+  },
+  {
+    "kind": "bed",
+    "name": "Cama Europea Tempo 2 plazas",
+    "supplier": "Rosen Chile",
+    "sku": "16012317",
+    "url": "https://www.rosen.cl/cama-europea-tempo-2-plazas-150-x-200-cm.html",
+    "price": 409990,
+    "width": 150,
+    "depth": 200,
+    "height": 67,
+    "variant": 1,
+    "styles": [
+      "olive"
+    ],
+    "finish": "Base dividida, patas negras y colchón",
+    "checkedAt": "2026-12-15T17:41:24.296Z",
+    "image": "https://www.rosen.cl/media/catalog/product/1/6/16012317-2nw26.webp",
+    "priceValidUntil": "2027-12-15"
+  },
+  {
+    "kind": "bed",
+    "name": "Cama Europea Pratta 2 plazas",
+    "supplier": "Rosen Chile",
+    "sku": "16023401",
+    "url": "https://www.rosen.cl/cama-europea-pratta-base-wave-2-plazas-150-x-190-cm.html",
+    "price": 219990,
+    "width": 150,
+    "depth": 190,
+    "height": 56,
+    "variant": 2,
+    "styles": [
+      "clay"
+    ],
+    "finish": "Base Wave de madera y colchón",
+    "checkedAt": "2026-12-15T17:41:24.302Z",
+    "image": "https://www.rosen.cl/media/catalog/product/1/6/16023401-1.jpg",
+    "priceValidUntil": "2027-12-15"
+  },
+  {
+    "kind": "night",
+    "name": "Velador STORKLINTA roble",
+    "supplier": "IKEA Chile",
+    "sku": "206.314.13",
+    "url": "https://www.ikea.com/cl/es/p/storklinta-velador-con-2-cajones-efecto-roble-20631413/",
+    "price": 49990,
+    "width": 40,
+    "depth": 50,
+    "height": 53,
+    "variant": 0,
+    "styles": [
+      "natural"
+    ],
+    "finish": "Dos cajones, efecto roble",
+    "checkedAt": "2026-12-15T17:41:24.498Z",
+    "image": "https://www.ikea.com/cl/es/images/products/storklinta-velador-con-2-cajones-efecto-roble__1514068_pe1010825_s5.jpg?f=u"
+  },
+  {
+    "kind": "night",
+    "name": "Velador STORKLINTA café oscuro",
+    "supplier": "IKEA Chile",
+    "sku": "606.314.11",
+    "url": "https://www.ikea.com/cl/es/p/storklinta-velador-con-2-cajones-cafe-oscuro-efecto-roble-60631411/",
+    "price": 49990,
+    "width": 40,
+    "depth": 50,
+    "height": 53,
+    "variant": 1,
+    "styles": [
+      "clay",
+      "olive"
+    ],
+    "finish": "Dos cajones, efecto roble oscuro",
+    "checkedAt": "2026-12-15T17:41:25.027Z",
+    "image": "https://www.ikea.com/cl/es/images/products/storklinta-velador-con-2-cajones-cafe-oscuro-efecto-roble__1514069_pe1010829_s5.jpg?f=u"
+  },
+  {
+    "kind": "night",
+    "name": "Velador NORDKISA",
+    "supplier": "IKEA Chile",
+    "sku": "604.476.77",
+    "url": "https://www.ikea.com/cl/es/p/nordkisa-velador-bambu-60447677/",
+    "price": 69990,
+    "width": 40,
+    "depth": 40,
+    "height": 67,
+    "variant": 0,
+    "styles": [
+      "natural",
+      "olive"
+    ],
+    "finish": "Bambú",
+    "checkedAt": "2026-12-15T17:41:24.490Z",
+    "image": "https://www.ikea.com/cl/es/images/products/nordkisa-velador-bambu__0756025_pe748745_s5.jpg?f=u"
+  },
+  {
+    "kind": "dining",
+    "name": "Mesa PINNTORP",
+    "supplier": "IKEA Chile",
+    "sku": "306.378.34",
+    "url": "https://www.ikea.com/cl/es/p/pinntorp-mesa-cafe-blanco-pino-30637834/",
+    "price": 99990,
+    "width": 85,
+    "depth": 85,
+    "height": 75,
+    "variant": 0,
+    "styles": [
+      "natural"
+    ],
+    "finish": "Redonda, pino café y blanco",
+    "checkedAt": "2026-12-15T17:41:24.720Z",
+    "image": "https://www.ikea.com/cl/es/images/products/pinntorp-mesa-cafe-blanco-pino__1508778_pe1009579_s5.jpg?f=u"
+  },
+  {
+    "kind": "dining",
+    "name": "Mesa GRÖTÅN",
+    "supplier": "IKEA Chile",
+    "sku": "806.104.22",
+    "url": "https://www.ikea.com/cl/es/p/groetan-mesa-pino-cafe-acacia-80610422/",
+    "price": 139990,
+    "width": 80,
+    "depth": 80,
+    "height": 75,
+    "variant": 1,
+    "styles": [
+      "clay",
+      "olive"
+    ],
+    "finish": "Redonda, pino y acacia café",
+    "checkedAt": "2026-12-15T17:41:24.709Z",
+    "image": "https://www.ikea.com/cl/es/images/products/groetan-mesa-pino-cafe-acacia__1480034_pe1000140_s5.jpg?f=u"
+  },
+  {
+    "kind": "dining",
+    "name": "Mesa LISABO",
+    "supplier": "IKEA Chile",
+    "sku": "405.637.76",
+    "url": "https://www.ikea.com/cl/es/p/lisabo-mesa-chapa-fresno-40563776/",
+    "price": 129990,
+    "width": 78,
+    "depth": 88,
+    "height": 74,
+    "variant": 0,
+    "styles": [
+      "natural"
+    ],
+    "finish": "Rectangular, chapa de fresno",
+    "checkedAt": "2026-12-15T17:41:24.915Z",
+    "image": "https://www.ikea.com/cl/es/images/products/lisabo-mesa-chapa-fresno__1265110_pe927512_s5.jpg?f=u"
+  },
+  {
+    "kind": "chair",
+    "name": "Silla LISABO",
+    "supplier": "IKEA Chile",
+    "sku": "004.572.35",
+    "url": "https://www.ikea.com/cl/es/p/lisabo-silla-fresno-00457235/",
+    "price": 59990,
+    "width": 46,
+    "depth": 51,
+    "height": 80,
+    "variant": 0,
+    "styles": [
+      "natural"
+    ],
+    "finish": "Fresno",
+    "checkedAt": "2026-12-15T17:41:25.501Z",
+    "image": "https://www.ikea.com/cl/es/images/products/lisabo-silla-fresno__0786549_pe763015_s5.jpg?f=u"
+  },
+  {
+    "kind": "chair",
+    "name": "Silla PINNTORP",
+    "supplier": "IKEA Chile",
+    "sku": "005.904.80",
+    "url": "https://www.ikea.com/cl/es/p/pinntorp-silla-cafe-pino-00590480/",
+    "price": 39990,
+    "width": 42,
+    "depth": 49,
+    "height": 90,
+    "variant": 1,
+    "styles": [
+      "clay",
+      "olive"
+    ],
+    "finish": "Pino café",
+    "checkedAt": "2026-12-15T17:41:25.123Z",
+    "image": "https://www.ikea.com/cl/es/images/products/pinntorp-silla-cafe-pino__1296225_pe935730_s5.jpg?f=u"
+  },
+  {
+    "kind": "chair",
+    "name": "Silla SANDSBERG",
+    "supplier": "IKEA Chile",
+    "sku": "306.054.23",
+    "url": "https://www.ikea.com/cl/es/p/sandsberg-silla-negro-30605423/",
+    "price": 12990,
+    "width": 39,
+    "depth": 47,
+    "height": 77,
+    "variant": 2,
+    "styles": [
+      "clay"
+    ],
+    "finish": "Negro",
+    "checkedAt": "2026-12-15T17:41:25.442Z",
+    "image": "https://www.ikea.com/cl/es/images/products/sandsberg-silla-negro__1390732_pe965553_s5.jpg?f=u"
+  },
+  {
+    "kind": "desk",
+    "name": "Escritorio ALEX",
+    "supplier": "IKEA Chile",
+    "sku": "504.735.58",
+    "url": "https://www.ikea.com/cl/es/p/alex-escritorio-blanco-efecto-roble-50473558/",
+    "price": 99990,
+    "width": 100,
+    "depth": 48,
+    "height": 76,
+    "variant": 0,
+    "styles": [
+      "natural"
+    ],
+    "finish": "Blanco y efecto roble",
+    "checkedAt": "2026-12-15T17:41:25.236Z",
+    "image": "https://www.ikea.com/cl/es/images/products/alex-escritorio-blanco-efecto-roble__0977659_pe813726_s5.jpg?f=u"
+  },
+  {
+    "kind": "desk",
+    "name": "Escritorio MICKE negro",
+    "supplier": "IKEA Chile",
+    "sku": "102.447.43",
+    "url": "https://www.ikea.com/cl/es/p/micke-escritorio-negro-10244743/",
+    "price": 99990,
+    "width": 105,
+    "depth": 50,
+    "height": 75,
+    "variant": 1,
+    "styles": [
+      "clay",
+      "olive"
+    ],
+    "finish": "Negro",
+    "checkedAt": "2026-12-15T17:41:25.319Z",
+    "image": "https://www.ikea.com/cl/es/images/products/micke-escritorio-negro__0735981_pe740299_s5.jpg?f=u"
+  },
+  {
+    "kind": "desk",
+    "name": "Escritorio MICKE blanco",
+    "supplier": "IKEA Chile",
+    "sku": "802.130.74",
+    "url": "https://www.ikea.com/cl/es/p/micke-escritorio-blanco-80213074/",
+    "price": 99990,
+    "width": 105,
+    "depth": 50,
+    "height": 75,
+    "variant": 0,
+    "styles": [
+      "natural"
+    ],
+    "finish": "Blanco",
+    "checkedAt": "2026-12-15T17:41:25.425Z",
+    "image": "https://www.ikea.com/cl/es/images/products/micke-escritorio-blanco__0736018_pe740345_s5.jpg?f=u"
+  },
+  {
+    "kind": "office",
+    "name": "Silla fija LISABO Tallmyra",
+    "supplier": "IKEA Chile",
+    "sku": "305.537.06",
+    "url": "https://www.ikea.com/cl/es/p/lisabo-silla-fresno-tallmyra-blanco-negro-30553706/",
+    "price": 64990,
+    "width": 46,
+    "depth": 51,
+    "height": 80,
+    "variant": 0,
+    "styles": [
+      "natural"
+    ],
+    "finish": "Fresno, tapiz blanco y negro",
+    "checkedAt": "2026-12-15T17:41:25.553Z",
+    "image": "https://www.ikea.com/cl/es/images/products/lisabo-silla-fresno-tallmyra-blanco-negro__1243660_pe920705_s5.jpg?f=u"
+  },
+  {
+    "kind": "office",
+    "name": "Silla fija STEFAN Knisa",
+    "supplier": "IKEA Chile",
+    "sku": "805.120.87",
+    "url": "https://www.ikea.com/cl/es/p/stefan-silla-cafe-oscuro-knisa-gris-80512087/",
+    "price": 49990,
+    "width": 42,
+    "depth": 49,
+    "height": 90,
+    "variant": 1,
+    "styles": [
+      "clay",
+      "olive"
+    ],
+    "finish": "Café oscuro, tapiz gris",
+    "checkedAt": "2026-12-15T17:41:25.626Z",
+    "image": "https://www.ikea.com/cl/es/images/products/stefan-silla-cafe-oscuro-knisa-gris__1068137_pe852981_s5.jpg?f=u"
+  }
+]

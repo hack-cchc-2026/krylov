@@ -1,0 +1,308 @@
+[
+  {
+    "kind": "sofa",
+    "name": "Sofá KIVIK 2 cuerpos",
+    "supplier": "IKEA Chile",
+    "sku": "194.828.19",
+    "url": "https://www.ikea.com/cl/es/p/kivik-sofa-2-cuerpos-tresund-beige-claro-s19482819/",
+    "price": 499990,
+    "width": 190,
+    "depth": 95,
+    "height": 83,
+    "variant": 0,
+    "styles": [
+      "natural"
+    ],
+    "finish": "Tresund beige claro",
+    "checkedAt": "2026-12-15T17:41:23.724Z",
+    "image": "https://www.ikea.com/cl/es/images/products/kivik-sofa-2-cuerpos-tresund-beige-claro__1577606_pe1033354_s5.jpg?f=u"
+  },
+  {
+    "kind": "sofa",
+    "name": "Sofá Galicia 3 cuerpos",
+    "supplier": "Sodimac",
+    "seller": "Muebles Caburga",
+    "sku": "132851667",
+    "url": "https://www.sodimac.cl/sodimac-cl/articulo/132851666/SOFA-GALICIA-3CPOS-TERRACOTA/132851667",
+    "price": 239990,
+    "width": 185,
+    "depth": 85,
+    "height": 90,
+    "variant": 1,
+    "styles": [
+      "clay"
+    ],
+    "finish": "Chenille terracota",
+    "checkedAt": "2026-12-15T17:41:23.512Z",
+    "image": "https://media.falabella.com/falabellaCL/132851667_01/public",
+    "priceValidUntil": "2027-01-03"
+  },
+  {
+    "kind": "sofa",
+    "name": "Sofá Valestrini 2 cuerpos",
+    "supplier": "Sodimac",
+    "seller": "DISENOS VALESTRINI",
+    "sku": "148354664",
+    "url": "https://www.sodimac.cl/sodimac-cl/articulo/148354663/SOFA-DOS-CUERPOS-FELPA-VERDE/148354664",
+    "price": 189990,
+    "width": 170,
+    "depth": 75,
+    "height": 80,
+    "variant": 2,
+    "styles": [
+      "olive"
+    ],
+    "finish": "Felpa verde oliva",
+    "checkedAt": "2026-12-15T17:41:23.505Z",
+    "image": "https://media.falabella.com/falabellaCL/148354664_01/public",
+    "priceValidUntil": "2026-12-31"
+  },
+  {
+    "kind": "sofa",
+    "name": "Sofá KIVIK 2 cuerpos",
+    "supplier": "IKEA Chile",
+    "sku": "094.405.99",
+    "secondary": true,
+    "url": "https://www.ikea.com/cl/es/p/kivik-sofa-2-cuerpos-tibbleby-gris-s09440599/",
+    "price": 399990,
+    "width": 190,
+    "depth": 95,
+    "height": 83,
+    "variant": 3,
+    "styles": [
+      "natural"
+    ],
+    "finish": "Tibbleby gris",
+    "checkedAt": "2026-12-15T17:41:23.666Z",
+    "image": "https://www.ikea.com/cl/es/images/products/kivik-sofa-2-cuerpos-tibbleby-gris__1577305_pe1033079_s5.jpg?f=u"
+  },
+  {
+    "kind": "sofa",
+    "name": "Sofá Anita 2 cuerpos",
+    "supplier": "Sodimac",
+    "seller": "INDUHOME",
+    "sku": "133461994",
+    "url": "https://www.sodimac.cl/sodimac-cl/articulo/133461993/SOFA-ANITA-2-CUERPOS-CHENILLE-BEIGE/133461994",
+    "price": 219990,
+    "width": 165,
+    "depth": 70,
+    "height": 82,
+    "variant": 0,
+    "styles": [
+      "natural"
+    ],
+    "finish": "Chenille beige",
+    "checkedAt": "2026-12-15T17:41:23.582Z",
+    "image": "https://media.falabella.com/falabellaCL/133461994_01/public",
+    "priceValidUntil": "2026-12-30"
+  },
+  {
+    "kind": "sofa",
+    "name": "Sofá EKHOLMA 2 cuerpos",
+    "supplier": "IKEA Chile",
+    "sku": "595.355.90",
+    "secondary": true,
+    "url": "https://www.ikea.com/cl/es/p/ekholma-sofa-2-cuerpos-kilanda-borgona-s59535590/",
+    "price": 449990,
+    "width": 167,
+    "depth": 85,
+    "height": 94,
+    "variant": 1,
+    "styles": [
+      "clay"
+    ],
+    "finish": "Kilanda borgoña",
+    "checkedAt": "2026-12-15T17:41:23.796Z",
+    "image": "https://www.ikea.com/cl/es/images/products/ekholma-sofa-2-cuerpos-kilanda-borgona__1577918_pe1033668_s5.jpg?f=u"
+  },
+  {
+    "kind": "sofa",
+    "name": "Sofá EKTORP 2 cuerpos",
+    "supplier": "IKEA Chile",
+    "sku": "395.090.16",
+    "secondary": true,
+    "url": "https://www.ikea.com/cl/es/p/ektorp-sofa-2-cuerpos-hakebo-menta-grisaceo-s39509016/",
+    "price": 399990,
+    "width": 179,
+    "depth": 88,
+    "height": 88,
+    "variant": 2,
+    "styles": [
+      "olive"
+    ],
+    "finish": "Hakebo menta grisáceo",
+    "checkedAt": "2026-12-15T17:41:23.852Z",
+    "image": "https://www.ikea.com/cl/es/images/products/ektorp-sofa-2-cuerpos-hakebo-menta-grisaceo__1577713_pe1033460_s5.jpg?f=u"
+  },
+  {
+    "kind": "coffee",
+    "name": "Mesa de centro HOLMERUD",
+    "supplier": "IKEA Chile",
+    "sku": "905.407.06",
+    "url": "https://www.ikea.com/cl/es/p/holmerud-mesa-de-centro-efecto-roble-90540706/",
+    "price": 59990,
+    "width": 90,
+    "depth": 55,
+    "height": 40,
+    "variant": 0,
+    "styles": [
+      "natural"
+    ],
+    "finish": "Rectangular, efecto roble",
+    "checkedAt": "2026-12-15T17:41:23.868Z",
+    "image": "https://www.ikea.com/cl/es/images/products/holmerud-mesa-de-centro-efecto-roble__1193663_pe901563_s5.jpg?f=u"
+  },
+  {
+    "kind": "coffee",
+    "name": "Mesa de centro HOLMERUD",
+    "supplier": "IKEA Chile",
+    "sku": "005.414.18",
+    "url": "https://www.ikea.com/cl/es/p/holmerud-mesa-de-centro-cafe-oscuro-00541418/",
+    "price": 59990,
+    "width": 90,
+    "depth": 55,
+    "height": 40,
+    "variant": 1,
+    "styles": [
+      "olive"
+    ],
+    "finish": "Rectangular, café oscuro",
+    "checkedAt": "2026-12-15T17:41:23.957Z",
+    "image": "https://www.ikea.com/cl/es/images/products/holmerud-mesa-de-centro-cafe-oscuro__1193665_pe901562_s5.jpg?f=u"
+  },
+  {
+    "kind": "coffee",
+    "name": "Mesa de centro LACK",
+    "supplier": "IKEA Chile",
+    "sku": "401.042.94",
+    "url": "https://www.ikea.com/cl/es/p/lack-mesa-de-centro-negro-40104294/",
+    "price": 24990,
+    "width": 90,
+    "depth": 55,
+    "height": 45,
+    "variant": 2,
+    "styles": [
+      "clay"
+    ],
+    "finish": "Rectangular, negra",
+    "checkedAt": "2026-12-15T17:41:24.009Z",
+    "image": "https://www.ikea.com/cl/es/images/products/lack-mesa-de-centro-negro__57540_pe163122_s5.jpg?f=u"
+  },
+  {
+    "kind": "rug",
+    "name": "Alfombra MORUM",
+    "supplier": "IKEA Chile",
+    "sku": "202.035.63",
+    "url": "https://www.ikea.com/cl/es/p/morum-alfombra-interior-exterior-beige-20203563/",
+    "price": 69990,
+    "width": 230,
+    "depth": 160,
+    "height": 0.5,
+    "variant": 0,
+    "styles": [
+      "natural",
+      "olive"
+    ],
+    "finish": "Tejido plano beige",
+    "checkedAt": "2026-12-15T17:41:24.077Z",
+    "image": "https://www.ikea.com/cl/es/images/products/morum-alfombra-interior-exterior-beige__0123529_pe279665_s5.jpg?f=u"
+  },
+  {
+    "kind": "rug",
+    "name": "Alfombra MORUM",
+    "supplier": "IKEA Chile",
+    "sku": "206.231.25",
+    "url": "https://www.ikea.com/cl/es/p/morum-alfombra-interior-exterior-naranjo-20623125/",
+    "price": 69990,
+    "width": 230,
+    "depth": 160,
+    "height": 0.5,
+    "variant": 1,
+    "styles": [
+      "clay"
+    ],
+    "finish": "Tejido plano naranjo",
+    "checkedAt": "2026-12-15T17:41:24.080Z",
+    "image": "https://www.ikea.com/cl/es/images/products/morum-alfombra-interior-exterior-naranjo__1449110_pe989775_s5.jpg?f=u"
+  },
+  {
+    "kind": "rug",
+    "name": "Alfombra LOHALS",
+    "supplier": "IKEA Chile",
+    "sku": "502.773.93",
+    "url": "https://www.ikea.com/cl/es/p/lohals-alfombra-natural-50277393/",
+    "price": 99990,
+    "width": 230,
+    "depth": 160,
+    "height": 1.3,
+    "variant": 0,
+    "styles": [
+      "natural",
+      "olive",
+      "clay"
+    ],
+    "finish": "Yute natural",
+    "checkedAt": "2026-12-15T17:41:24.186Z",
+    "image": "https://www.ikea.com/cl/es/images/products/lohals-alfombra-natural__0280221_pe419173_s5.jpg?f=u"
+  },
+  {
+    "kind": "console",
+    "name": "Rack de TV BESTÅ",
+    "supplier": "IKEA Chile",
+    "sku": "702.945.13",
+    "url": "https://www.ikea.com/cl/es/p/besta-rack-de-tv-efecto-roble-tinte-blanco-70294513/",
+    "price": 59990,
+    "width": 120,
+    "depth": 40,
+    "height": 38,
+    "variant": 0,
+    "styles": [
+      "natural"
+    ],
+    "finish": "Efecto roble con tinte blanco",
+    "checkedAt": "2026-12-15T17:41:24.230Z",
+    "image": "https://www.ikea.com/cl/es/images/products/besta-rack-de-tv-efecto-roble-tinte-blanco__0316213_pe516848_s5.jpg?f=u",
+    "maxWeight": 16
+  },
+  {
+    "kind": "console",
+    "name": "Rack de TV Rubi",
+    "supplier": "Sodimac",
+    "seller": "Sodimac",
+    "sku": "146557308",
+    "url": "https://www.sodimac.cl/sodimac-cl/articulo/146557307/mesa-de-tv-50-rubi-natural-beige-120x64x36-cm/146557308",
+    "price": 59990,
+    "width": 120,
+    "depth": 36,
+    "height": 64,
+    "variant": 0,
+    "styles": [
+      "natural",
+      "olive"
+    ],
+    "finish": "MDF natural y beige, hasta 50″",
+    "checkedAt": "2026-12-15T17:41:24.932Z",
+    "image": "https://media.falabella.com/sodimacCL/9007288_02/public",
+    "priceValidUntil": "2026-12-31"
+  },
+  {
+    "kind": "console",
+    "name": "Rack de TV LACK",
+    "supplier": "IKEA Chile",
+    "sku": "204.989.37",
+    "url": "https://www.ikea.com/cl/es/p/lack-rack-de-tv-negro-20498937/",
+    "price": 54990,
+    "width": 120,
+    "depth": 35,
+    "height": 36,
+    "variant": 2,
+    "styles": [
+      "clay",
+      "olive"
+    ],
+    "finish": "Negro",
+    "checkedAt": "2026-12-15T17:41:24.292Z",
+    "image": "https://www.ikea.com/cl/es/images/products/lack-rack-de-tv-negro__0955258_pe803699_s5.jpg?f=u",
+    "maxWeight": 30
+  }
+]
