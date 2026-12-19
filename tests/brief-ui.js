@@ -1,0 +1,136 @@
+// Portada → Conversar → borrador 3D. Datos efímeros y sin modelo ni tiendas.
+import assert from 'node:assert/strict'
+import {mkdirSync,mkdtempSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {fileURLToPath} from 'node:url'
+import {isDeepStrictEqual} from 'node:util'
+import sharp from 'sharp'
+import {tracePlan} from '../public/plan-trace.js'
+import {launchBrowser} from './browser.js'
+
+process.env.HABITA_DATA=mkdtempSync(join(tmpdir(),'habita-brief-'))
+process.env.PORT='0'
+process.env.HABITA_LM_PORT='0'
+delete process.env.HABITA_ENSAYO
+delete process.env.HABITA_VENTAS
+delete process.env.OPENAI_API_KEY
+const {server}=await import('../server.js')
+if(!server.listening)await new Promise(resolve=>server.once('listening',resolve))
+const root='http://127.0.0.1:'+server.address().port
+const dir=process.env.EVIDENCE
+const text='Estilo Japandi, con escritorio y un presupuesto de 2,5 millones'
+let browser
+try {
+  if(dir)mkdirSync(dir,{recursive:true})
+  browser=await launchBrowser()
+  const page=await browser.newPage({viewport:{width:1174,height:575},locale:'es-CL',timezoneId:'America/Santiago',reducedMotion:'reduce'})
+  page.setDefaultTimeout(25000)
+  const errors=[],actions=[]
+  page.on('pageerror',error=>errors.push(error.message))
+  await page.route('**/*',route=>{
+    const req=route.request()
+    const url=new URL(req.url())
+    if(url.origin!==root)return route.abort()
+    if(req.isNavigationRequest() && /Japandi|escritorio|presupuesto|bambú|millones/i.test(decodeURIComponent(url.href)))errors.push('Encargo en la URL')
+    if(req.method()==='GET')return route.continue()
+    const action=req.postDataJSON()
+    actions.push(action)
+    if(['interpret','preview'].includes(action.type))return route.continue()
+    errors.push('Acción inesperada: '+action.type)
+    return route.abort()
+  })
+  const get=async path=>(await fetch(root+'/api/'+path)).json()
+  const act=async(path,action)=>{
+    const response=await fetch(root+'/api/'+path,{method:'POST',headers:{Origin:root,'Content-Type':'application/json'},body:JSON.stringify(action)})
+    assert.ok(response.ok,action.type)
+    return response.json()
+  }
+  const shot=async name=>{
+    if(dir)await page.screenshot({path:join(dir,name+'.png')})
+    assert.ok(await page.evaluate(()=>document.body.scrollWidth<=innerWidth+1),'Ancho de '+name)
+  }
+  const consumed=async()=>{
+    const query=new URL(page.url()).searchParams
+    assert.equal(query.has('encargo'),false)
+    assert.equal(await page.evaluate(()=>sessionStorage.getItem('habita.brief')),null)
+    return query.get('s')
+  }
+  const submit=async(name,unit)=>{
+    actions.length=0
+    await page.goto(root)
+    assert.deepEqual(errors,[])
+    const form=page.locator('.design-brief')
+    const expected=unit?text:await form.locator('textarea').inputValue()
+    if(!unit)assert.match(expected,/bambú/)
+    if(unit)await form.locator('textarea').fill(text)
+    if(unit)await form.locator('select').selectOption(unit.id)
+    assert.equal((await form.locator('button[type=submit]').innerText()).trim(),'Diseñar en 3D')
+    await shot(name+'-portada')
+    await form.locator('button[type=submit]').click()
+    await page.locator('.chat-log .reply').first().waitFor()
+    await page.locator('.chat-field textarea:enabled').waitFor()
+    const id=await consumed()
+    assert.match(id,/^[A-Z0-9]{8}$/)
+    if(unit)assert.equal(id,unit.id)
+    assert.deepEqual(actions.map(a=>a.type),['interpret','preview'])
+    assert.equal(actions[0].mode,'device')
+    assert.equal(actions[0].text,expected)
+    assert.equal(actions[1].patch.style,'japandi')
+    assert.equal(actions[1].patch.budget,2500000)
+    assert.equal(await page.locator('input[name=work]').isChecked(),true)
+    assert.match(await page.locator('canvas[aria-description]').first().getAttribute('aria-description'),/Escritorio/)
+    await shot(name+'-borrador')
+    return get(id)
+  }
+  assert.deepEqual(await get('properties/index'),[])
+  assert.equal((await submit('demo')).configured,false)
+  const fixture=fileURLToPath(new URL('../public/atelier/plano-ejemplo.png',import.meta.url))
+  const {data,info}=await sharp(fixture).ensureAlpha().raw().toBuffer({resolveWithObject:true})
+  const {width,depth,walls}=tracePlan({...info,data},65)
+  const units=[]
+  for(const [unit,role] of [['803','inversionista'],['804','inmobiliaria']]){
+    const result=await act('properties',{type:'create',role,project:'Araucaria',district:'Ñuñoa',
+      geometry:{width,depth,walls,height:2.55,scale:'area'},
+      units:[{floor:8,unit,area:65,bedrooms:2,bathrooms:1}]})
+    units.push(result.units[0])
+  }
+  assert.deepEqual(await get('properties/index'),units.map(({id,label,district,role})=>({id,label,district,role})))
+  const [other,unit]=units
+  assert.equal((await submit('individual',other)).unit.id,other.id)
+  await page.setViewportSize({width:390,height:844})
+  const initial=await submit('unidad',unit)
+  assert.equal(initial.configured,false)
+  assert.equal(initial.unit.geometry.width,width)
+  const before=await act(unit.id,{type:'configure',version:initial.version,patch:{style:'coastal'}})
+  await page.setViewportSize({width:1440,height:900})
+  assert.ok(isDeepStrictEqual(await submit('configurada',unit),before),'Cambió la propuesta guardada')
+
+  // Ni un enlace copiado ni un encargo inválido pueden iniciar otro turno.
+  const targetURL=root+'/?s='+unit.id+'&vista=planta&encargo=1'
+  const rejected=async(override,url=targetURL)=>{
+    actions.length=0
+    if(override)await page.evaluate(payload=>sessionStorage.setItem('habita.brief',JSON.stringify(payload)),
+      {time:Date.now(),target:unit.id,text,...override})
+    await page.goto(url)
+    await page.locator('#notice.on').waitFor()
+    await consumed()
+    assert.equal(actions.length,0)
+    assert.equal(await page.locator('.chat-field textarea').count(),0)
+  }
+  await rejected()
+  await rejected({target:other.id})
+  await rejected({target:'demo'})
+  await rejected({time:Date.now()-300000})
+  await rejected({text:'x'.repeat(1201)})
+  await rejected({target:'TEST1234'},root+'/?s=TEST1234&vista=3d&encargo=1')
+  const excluded=await act(unit.id,{type:'exclude',version:before.version,sku:before.settings.choices.sofa})
+  await rejected({})
+  assert.ok(isDeepStrictEqual(await get(unit.id),excluded),'Cambió la propuesta con problemas de stock')
+  assert.deepEqual(errors,[])
+  console.log('Encargos de portada verificados en demo, unidad nueva y propuesta guardada.')
+}finally{
+  await browser?.close()
+  server.closeAllConnections()
+  server.close()
+}
