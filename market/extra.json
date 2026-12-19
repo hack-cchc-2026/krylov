@@ -1,0 +1,42 @@
+[
+  {
+    "kind": "night",
+    "name": "Velador Elle",
+    "supplier": "Sodimac",
+    "seller": "Sodimac",
+    "sku": "146410479",
+    "url": "https://www.sodimac.cl/sodimac-cl/articulo/146410478/velador-elle-1-cajon-oak-negro",
+    "image": "https://media.falabella.com/sodimacCL/9157387_400/public",
+    "price": 49990,
+    "width": 40,
+    "depth": 40,
+    "height": 57,
+    "variant": 0,
+    "styles": [
+      "natural",
+      "olive"
+    ],
+    "finish": "Roble y negro",
+    "checkedAt": "2026-12-15T17:41:25.749Z"
+  },
+  {
+    "kind": "sofa",
+    "name": "Sofá Galicia",
+    "supplier": "Sodimac",
+    "seller": "Muebles Caburga",
+    "sku": "132817846",
+    "url": "https://www.sodimac.cl/sodimac-cl/articulo/132817845/SOFA-GALICIA-2CPOS-TERRACOTA/132817846",
+    "image": "https://media.falabella.com/falabellaCL/132817846_01/public",
+    "price": 229990,
+    "width": 146,
+    "depth": 85,
+    "height": 90,
+    "variant": 1,
+    "styles": [
+      "clay"
+    ],
+    "finish": "Terracota",
+    "checkedAt": "2026-12-15T17:41:25.734Z",
+    "priceValidUntil": "2027-01-03"
+  }
+]

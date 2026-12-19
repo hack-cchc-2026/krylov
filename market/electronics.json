@@ -1,0 +1,180 @@
+[
+  {
+    "kind": "fridge",
+    "name": "Refrigerador Samsung RT22FARADS8/ZS",
+    "supplier": "Sodimac",
+    "seller": "Sodimac",
+    "sku": "110007607",
+    "url": "https://www.sodimac.cl/sodimac-cl/articulo/110007604/refrigerador-top-freezer-no-frost-234-litros-inox-rt22farads8-zs/110007607",
+    "image": "https://media.falabella.com/sodimacCL/6475140_001/public",
+    "price": 279990,
+    "width": 55.5,
+    "depth": 63.7,
+    "height": 154.5,
+    "variant": 0,
+    "styles": [
+      "natural",
+      "olive"
+    ],
+    "finish": "Inox",
+    "checkedAt": "2026-12-15T17:41:25.518Z",
+    "priceValidUntil": "2026-12-16",
+    "specUrl": "https://www.samsung.com/cl/refrigerators/top-mount-freezer/refrigerator-236l-silver-rt22farads8-zs/"
+  },
+  {
+    "kind": "fridge",
+    "name": "Refrigerador Mademsa MED250B 248 L",
+    "supplier": "Sodimac",
+    "seller": "Electrolux Group",
+    "sku": "145583390",
+    "url": "https://www.sodimac.cl/sodimac-cl/articulo/145583389/Refrigerador-248L-Frio-Directo-Bottom-Freezer-MED250B-Negro/145583390",
+    "image": "https://media.falabella.com/falabellaCL/145583390_01/public",
+    "price": 289990,
+    "width": 55,
+    "depth": 57,
+    "height": 172,
+    "variant": 1,
+    "styles": [
+      "clay",
+      "olive"
+    ],
+    "finish": "Negro",
+    "checkedAt": "2026-12-15T17:41:25.575Z",
+    "priceValidUntil": "2026-12-31"
+  },
+  {
+    "kind": "fridge",
+    "name": "Refrigerador Hisense RD-27DR",
+    "supplier": "Sodimac",
+    "seller": "Sodimac",
+    "sku": "110456163",
+    "availability": "sold",
+    "url": "https://www.sodimac.cl/sodimac-cl/articulo/110456160/Refrigerador-Top-Freezer-Frio-Directo-205-Litros-Silver-RD-27DR/110456163",
+    "image": "https://media.falabella.com/sodimacCL/6663656_001/public",
+    "price": 193090,
+    "width": 55,
+    "depth": 54.2,
+    "height": 144.3,
+    "variant": 0,
+    "styles": [
+      "natural",
+      "clay"
+    ],
+    "finish": "Plateado",
+    "checkedAt": "2026-12-15T18:24:46.136Z",
+    "priceValidUntil": "2026-12-16"
+  },
+  {
+    "kind": "washer",
+    "name": "Lavadora secadora Hisense WD1I1041BT 10/6 kg",
+    "supplier": "Sodimac",
+    "seller": "Sodimac",
+    "sku": "153854635",
+    "url": "https://www.sodimac.cl/sodimac-cl/articulo/153854634/lavadora-secadora-10-6-kg-inox-wd1i1041bt/153854635",
+    "image": "https://media.falabella.com/sodimacCL/7894554_01/public",
+    "price": 282390,
+    "width": 59.5,
+    "depth": 54,
+    "height": 84.5,
+    "variant": 1,
+    "styles": [
+      "clay",
+      "olive"
+    ],
+    "finish": "Inox",
+    "checkedAt": "2026-12-15T17:41:25.666Z",
+    "priceValidUntil": "2026-12-16",
+    "specUrl": "https://hisense.cl/productos/lavado/wd1i1041b/"
+  },
+  {
+    "kind": "washer",
+    "name": "Lavadora secadora Hisense WD1I1041BW 10/6 kg",
+    "supplier": "Sodimac",
+    "seller": "Hisense",
+    "sku": "154880370",
+    "url": "https://www.sodimac.cl/sodimac-cl/articulo/154880369/lavadora-secadora-carga-frontal-106kg-wd1i1041bw/154880370",
+    "image": "https://media.falabella.com/falabellaCL/154880370_01/public",
+    "price": 279990,
+    "width": 59.5,
+    "depth": 54,
+    "height": 84.5,
+    "variant": 0,
+    "styles": [
+      "natural"
+    ],
+    "finish": "Blanco",
+    "checkedAt": "2026-12-15T17:41:25.644Z",
+    "priceValidUntil": "2026-12-19",
+    "specUrl": "https://hisense.cl/productos/lavado/wd1i1041bw/"
+  },
+  {
+    "kind": "washer",
+    "name": "Lavadora frontal LG WM9GWVFS6 9 kg",
+    "supplier": "Sodimac",
+    "seller": "Sodimac",
+    "sku": "144182116",
+    "url": "https://www.sodimac.cl/sodimac-cl/articulo/144182115/lavadora-carga-frontal-9-kg-blanco-wm9gwvfs6/144182116",
+    "image": "https://media.falabella.com/sodimacCL/7748116_01/public",
+    "price": 339990,
+    "width": 60,
+    "depth": 59,
+    "height": 85,
+    "variant": 0,
+    "styles": [
+      "natural"
+    ],
+    "finish": "Blanco brillante",
+    "checkedAt": "2026-12-15T17:41:25.656Z",
+    "priceValidUntil": "2026-12-17",
+    "specUrl": "https://www.lg.com/cl/lavadoras/lavadoras-carga-frontal/wm9gwvfs6/",
+    "depthNote": "Fondo hasta la puerta cerrada. El cuerpo mide 55 cm."
+  },
+  {
+    "kind": "tv",
+    "name": "Smart TV Caixun Roku 43″ C43V1FR",
+    "supplier": "Sodimac",
+    "seller": "Sodimac",
+    "sku": "132106787",
+    "url": "https://www.sodimac.cl/sodimac-cl/articulo/132106786/smart-tv-led-43-full-hd-c43v1fr-roku-tv/132106787",
+    "image": "https://media.falabella.com/sodimacCL/755527X_01/public",
+    "price": 189990,
+    "width": 95.4,
+    "depth": 23.7,
+    "height": 60.2,
+    "variant": 0,
+    "styles": [
+      "natural",
+      "clay",
+      "olive"
+    ],
+    "finish": "Negro",
+    "checkedAt": "2026-12-15T17:41:25.739Z",
+    "priceValidUntil": "2026-12-17",
+    "specUrl": "https://caixun.cl/tienda/televisores/led-tv/roku-tv/smart-tv-43-fhd-roku/",
+    "weight": 6.5
+  },
+  {
+    "kind": "tv",
+    "name": "Smart TV Caixun Google 43″ C43K1FG",
+    "supplier": "Sodimac",
+    "seller": "Caixun",
+    "sku": "156788099",
+    "url": "https://www.sodimac.cl/sodimac-cl/articulo/156788098/led-smart-tv-caixun-google-tv-43-fhd-c43k1fg/156788099",
+    "image": "https://media.falabella.com/falabellaCL/156788099_01/public",
+    "price": 199990,
+    "width": 95.5,
+    "depth": 25.8,
+    "height": 62,
+    "variant": 0,
+    "styles": [
+      "natural",
+      "clay",
+      "olive"
+    ],
+    "finish": "Negro",
+    "checkedAt": "2026-12-15T17:41:25.719Z",
+    "priceValidUntil": "2026-12-24",
+    "specUrl": "https://caixun.cl/tienda/televisores/led-tv/google-tv/smart-tv-43-fhd-google-tv/",
+    "weight": 5.5
+  }
+]

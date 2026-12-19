@@ -1,0 +1,90 @@
+[
+  {
+    "kind": "fridge",
+    "name": "Refrigerador Mademsa Altus 1250IN 242 L",
+    "supplier": "Mademsa",
+    "sku": "856904418",
+    "reference": "900277017",
+    "url": "https://www.tiendamademsa.cl/refrigerador-mademsa-242l-no-frost-top-freezer-inverter-altus-a1250in-negro/p",
+    "image": "https://electroluxcl.vtexassets.com/arquivos/ids/199998/01.--Refrigerador-Mademsa-Principal--A1250IN-2000px.jpg?v=639282695092830000",
+    "price": 274990,
+    "width": 54,
+    "depth": 59.2,
+    "height": 164.3,
+    "variant": 1,
+    "styles": [
+      "olive"
+    ],
+    "finish": "Negro",
+    "checkedAt": "2026-12-16T13:53:27.371Z",
+    "priceValidUntil": "2026-12-16",
+    "secondary": true,
+    "supplemental": true
+  },
+  {
+    "kind": "fridge",
+    "name": "Refrigerador Mademsa Altus 1300INW 291 L",
+    "supplier": "Mademsa",
+    "sku": "856904420",
+    "reference": "900277018",
+    "url": "https://www.tiendamademsa.cl/refrigerador-mademsa-291l-no-frost-top-freezer-inverter-altus-a1300inw-negro/p",
+    "image": "https://electroluxcl.vtexassets.com/arquivos/ids/199060/01.--Refrigerador-Mademsa-Principal--A1300INW-1500px.jpg?v=639221560407000000",
+    "price": 299990,
+    "width": 60,
+    "depth": 63.3,
+    "height": 158.9,
+    "variant": 1,
+    "styles": [
+      "olive"
+    ],
+    "finish": "Negro · Dispensador de agua",
+    "checkedAt": "2026-12-16T00:31:52.934Z",
+    "secondary": true,
+    "supplemental": true,
+    "priceValidUntil": "2027-12-15"
+  },
+  {
+    "kind": "washer",
+    "name": "Lavadora Electrolux EFLWM12O 14 kg",
+    "supplier": "Electrolux",
+    "sku": "856904276",
+    "reference": "900276797",
+    "url": "https://www.electrolux.cl/lavadora-carga-frontal-electrolux-14kg-onix-eflwm12o/p",
+    "image": "https://electroluxcl.vtexassets.com/arquivos/ids/193946/01.--Lavadora-Carga-Frontal-EFLWM12O-Electrolux-Principal---2000px.jpg?v=639095395097130000",
+    "price": 349990,
+    "width": 60,
+    "depth": 61.8,
+    "height": 85,
+    "variant": 1,
+    "styles": [
+      "olive"
+    ],
+    "finish": "Ónix · Carga frontal",
+    "checkedAt": "2026-12-16T00:31:56.458Z",
+    "secondary": true,
+    "supplemental": true,
+    "priceValidUntil": "2027-12-15"
+  },
+  {
+    "kind": "washer",
+    "name": "Lavasecadora Electrolux EFLWD12O 14/8 kg",
+    "supplier": "Electrolux",
+    "sku": "856904274",
+    "reference": "900276800",
+    "url": "https://www.electrolux.cl/lavadora-secadora-carga-frontal-electrolux-14-8kg-onix-eflwd12o/p",
+    "image": "https://electroluxcl.vtexassets.com/arquivos/ids/193928/01.--Lavadora-Secadora-Carga-Frontal-EFLWD12O-Electrolux-Principal---2000px.jpg?v=639095391843470000",
+    "price": 379990,
+    "width": 60,
+    "depth": 61.8,
+    "height": 85,
+    "variant": 1,
+    "styles": [
+      "olive"
+    ],
+    "finish": "Ónix · Carga frontal",
+    "checkedAt": "2026-12-16T00:31:59.876Z",
+    "secondary": true,
+    "supplemental": true,
+    "priceValidUntil": "2027-12-15"
+  }
+]
