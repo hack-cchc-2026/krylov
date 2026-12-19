@@ -1,0 +1,117 @@
+#daylight[hidden] {display:none}
+#daylight {
+  --panel:#fffcf6f5;
+  position:fixed; z-index:6; top:clamp(72px,10vh,98px); left:var(--edge);
+  width:min(360px,calc(100vw - 2 * var(--edge))); max-height:calc(100dvh - 100px);
+  overflow:auto; padding:13px 18px 14px; border-radius:15px;
+  background:var(--panel); color:var(--ink); box-shadow:0 8px 38px #20170829,0 0 0 1px #231e1514;
+  backdrop-filter:blur(18px); -webkit-backdrop-filter:blur(18px); font-size:13px;
+  font-variant-numeric:tabular-nums; line-height:1.35;
+}
+#app .actions .sun-trigger {
+  gap:7px; padding:0 14px; min-height:36px; height:36px; font-size:13px;
+  border:1px solid #153c332e; font-weight:580; border-radius:var(--pill); white-space:nowrap;
+}
+#app .actions .sun-trigger svg { display:block; width:18px; height:18px; }
+body.exploring.near #app .sun-trigger {border-color:#ffffff80; background:#191a1926}
+#app .actions .sun-trigger:is(.simulating,[aria-expanded=true]) {
+  color:#fff; background:#17362d; border-color:#ffffff60;
+}
+#app .actions .sun-trigger.simulating svg {color:#ffd19e}
+#daylight button {padding:0; font-size:13px; font-weight:570; min-height:32px; line-height:1.25; gap:5px; color:inherit}
+#daylight button:hover {color:var(--copper); background:transparent}
+.sun-top,.sun-track,.sun-times,.sun-meta,.sun-foot { display:flex; align-items:center; gap:10px; }
+#daylight .sun-time {font-size:26px; letter-spacing:-.045em; font-weight:550; line-height:1.2; color:var(--ink)}
+#daylight [data-now] {background:#e6eae3; padding:5px 10px; border-radius:var(--pill); font-size:12px; min-height:28px}
+#daylight [data-close] {width:30px; flex-shrink:0;}
+#daylight [type=date] {
+  padding:0 3px; margin-left:auto; border:none; background:transparent; border-radius:4px;
+  width:130px; min-width:100px; box-shadow:none; font-size:14px; font-weight:510; height:32px; color:var(--ink);
+}
+.sun-track { margin:12px 2px 8px 0; gap:15px; }
+#daylight [data-play] {background:var(--ink); color:white; border-radius:50%; width:38px; height:38px; flex-shrink:0; }
+#daylight [data-play]:hover {background:#325549}
+.sun-track div {min-width:0;flex:1}
+#daylight input[type=range] {
+  appearance:none; display:block; box-shadow:none; height:32px; width:100%; padding:0; margin:0;
+  border:none; background:linear-gradient(to right,#1d3342,#795f7a calc(var(--rise) - 5%),#dd916b var(--rise),#f0c579 calc(var(--rise) + 7%),#f1cb82 53%,#ebbe75 calc(var(--set) - 7%),#e08a5d var(--set),#615771 calc(var(--set) + 5%),#1d3342) no-repeat center/100% 7px;
+  border-radius:8px; cursor:ew-resize; touch-action:pan-y;
+}
+#daylight input[type=range]::-webkit-slider-thumb {
+  appearance:none; height:19px; width:19px; border-radius:50%; background:#203e34;
+  border:3px solid white; box-shadow:0 1px 4px #0005;
+}
+#daylight input[type=range]::-moz-range-thumb {height:14px;width:14px;border-radius:50%;background:#203e34;border:3px solid white}
+.sun-times,.sun-foot { justify-content:space-between; font-size:12px; color:#495b50; }
+.sun-meta { gap:6px; }
+.sun-meta svg { display:block; height:16px; width:16px; }
+.sun-marker {color:var(--copper)}
+#daylight [data-site-edit] {margin-left:auto; text-decoration:underline; text-underline-offset:3px}
+.sun-foot {border-top:1px solid var(--rule); margin-top:7px; padding-top:6px; margin-bottom:-6px}
+#daylight [data-studio] {font-size:12px; flex-shrink:0}
+@media (max-width:950px) {
+  .showroom #daylight { left:14px; width:min(342px,calc(100vw - var(--rail) - 28px)); }
+  .exploring #app .actions .sun-trigger { width:36px; flex-shrink:0; padding:0; }
+  .exploring .sun-trigger span {display:none}
+}
+@media (max-width:722px) {
+  #daylight {padding:10px 13px 12px}
+  .sun-top,.sun-meta {gap:5px}
+  #daylight .sun-time {font-size:22px}
+  #daylight [type=date] {font-size:12px;width:115px}
+  .sun-track {margin:6px 0;}
+  .sun-foot {margin-top:4px; padding-top:2px}
+}
+@media (max-width:640px) {
+  #daylight,.showroom #daylight { width:100%; left:0; top:auto; bottom:0; border-radius:18px 18px 0 0; padding:11px 18px max(15px,env(safe-area-inset-bottom)); }
+  .showroom.near #app .actions .sun-trigger { border-color:#ffffff80; background:#191a1926; }
+  :root[data-sun-open] :is(.showroom,.exploring) :is(.opening,.quote,.hint,nav,.zoom) {display:none}
+  :root[data-sun-open] :is(.showroom,.exploring) :is(#stage,.gallery) {bottom:calc(188px + env(safe-area-inset-bottom))}
+  #daylight .sun-top {gap:8px}
+  #daylight [type=date] {font-size:14px;width:129px}
+}
+@media (max-width:480px) {
+  .exploring #app .actions .compare-trigger {font-size:0; gap:0}
+  .exploring #app .actions .compare-trigger svg {display:block}
+}
+@media (max-width:365px) {
+  #daylight,.showroom #daylight {padding-inline:12px}
+  .exploring #app .actions button {padding-inline:5px;}
+  .exploring #app .actions [data-action=catalog] {font-size:0;gap:0}
+  .exploring #app .actions [data-action=catalog] svg {display:block}
+  #daylight [type=date] {font-size:13px;width:118px}
+  #app .actions .sun-trigger {padding-inline:9px;font-size:12px}
+}
+@media print {#daylight, .sun-trigger {display:none !important}}
+
+
+#daylight .sun-time {
+  background:none; border:0; border-radius:4px; width:3em; min-width:60px; padding:0;
+  height:36px; box-shadow:none; line-height:1; font-weight:560; font-variant-numeric:tabular-nums;
+}
+#daylight [type=date]::-webkit-datetime-edit-fields-wrapper {padding:0}
+.sun-curve {display:none}
+@media (min-width:641px) {
+  .showroom .selection #daylight {
+    position:relative; inset:auto; width:100%; max-height:none; overflow:visible;
+    border-radius:0; border-top:1px solid var(--rule); padding:15px 0;
+    box-shadow:none; background:transparent; backdrop-filter:none;
+  }
+  :root[data-sun-open] .showroom .selection :is(h2,.catalogue) {display:none}
+  .selection #daylight .sun-foot {border-top:none; padding-top:0; margin-top:0}
+  .selection #daylight .sun-top {gap:6px}
+  .selection #daylight [type=date] {font-size:13px; width:120px}
+  .selection #daylight .sun-time {font-size:22px}
+  .selection #daylight .sun-track {margin-block:8px}
+  .selection #daylight [data-site-edit] {font-size:12px;}
+}
+@media (min-width:641px) and (min-height:776px) {
+  .selection #daylight .sun-curve {display:block; margin:9px 0 -8px; width:100%; height:auto}
+  .selection #daylight .sun-track {margin:0; position:relative; display:block}
+  .selection #daylight [data-play] {position:absolute; left:0; top:-42px; width:32px;height:32px;}
+}
+@media (min-width:641px) and (max-height:670px) {
+  .showroom .selection #daylight {padding:7px 0}
+  .selection #daylight .sun-track {margin-block:1px}
+  .selection #daylight .sun-meta {margin-bottom:-4px}
+}

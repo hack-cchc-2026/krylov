@@ -1,0 +1,55 @@
+.store-carts { padding: 0 0 15px; font-size:13px; font-variant-numeric:tabular-nums }
+.store-carts .primary { margin: 0 0 6px; min-height:44px; }
+.store-carts small { margin:3px 0 0; line-height:1.42; font-size:12px; }
+.basket { border-top:1px solid var(--rule); padding:10px 0 6px }
+.cart-tools { position:relative }
+.cart-tools > button { position:absolute; top:0; right:0 }
+.cart-link { padding:6px 0; font-size:12px; min-height:33px; gap:4px }
+.cart-link svg { width:14px; height:14px }
+.cart-link:hover { text-decoration:underline; background:none }
+.cart-tools details, .cart-place { margin:0; padding:0; border:0; }
+.cart-tools ul { list-style:none; margin:0; padding:0 }
+.cart-tools li { padding:6px 0; font-size:12px; }
+.cart-tools li button { min-height:26px; text-decoration:underline; text-underline-offset:3px }
+.cart-tools summary, .cart-place summary { padding:8px 0; font-size:12px; cursor:pointer; }
+.cart-place { margin:10px 0 0; background:#ebeee6; padding:4px 12px; border-radius:10px }
+.cart-place summary { font-size:14px; font-weight:700; }
+.shipping-address { display:grid; grid-template-columns:minmax(0,1fr) 80px;gap:8px }
+.cart-place small { display:block; margin-top:8px; }
+.shipping-address input { font-size:15px; padding:8px; width:100%; min-width:0; }
+.cart-address-actions > div { margin-top:8px; border-top:1px solid var(--rule);padding-top:7px }
+.cart-address-actions b { display:block }
+.cart-address-actions button { margin-right:12px }
+@media print { .store-carts { display:none!important } }
+
+.cart-delivered{display:block;margin:5px 0;font-size:15px;color:#144e40}
+.cart-address-actions .primary{margin:8px 0 0;font-size:13px;line-height:1.3}
+@media screen {
+  .store-carts .cart-count, .shop-heading { display:flex; justify-content:space-between; align-items:baseline; gap:12px; }
+  .store-carts .cart-count { color:var(--muted); margin-top:5px; font-size:12px; }
+  .store-carts .cart-place { padding:0 14px; border:1px solid #193c3020; background:#f2f1ea; border-radius:8px; }
+  .store-carts .cart-place[open] { padding-bottom:10px; }
+  .store-carts .cart-place > summary { list-style:none; display:flex; align-items:center; gap:10px; padding:16px 0; margin:0; }
+  .cart-place > summary::-webkit-details-marker { display:none; }
+  .store-carts .cart-place > summary:after { display:none; }
+  .cart-place > summary svg:last-child { margin-left:auto; width:16px; }
+  .cart-place[open] > summary svg:last-child { transform:rotate(90deg); }
+  .cart-place .cart-help { display:flex; gap:8px; color:#50645a; padding:5px 0 2px; }
+  .cart-help svg, .cart-assist svg, .verified svg { width:15px; height:15px; flex:none; }
+  .cart-progress:not(:empty) { color:var(--rust); padding-top:8px; font-weight:650; font-size:12px; }
+  .cart-address-actions > div { padding:14px 0 5px; border-top:1px solid #2746322e; }
+  .cart-address-actions .shop-heading b { font-size:15px; letter-spacing:-.03em; }
+  .shop-heading span { font-size:13px; font-weight:650; }
+  .cart-address-actions small { margin-top:4px; font-size:12px; }
+  .cart-address-actions .verified { display:flex; align-items:center; gap:6px; font-weight:740; color:#155445; }
+  .cart-assist { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .cart-assist .cart-link { padding:7px 10px; margin:0; flex:1 1 auto; font-size:12px; min-height:39px; border-radius:5px; background:#fefdf8; border:1px solid #15372f40; }
+  .cart-assist button:first-child { background:#103832; color:#fffef7; border-color:#103832; }
+  .cart-assist button:hover { border-color:#113f36; text-decoration:none; box-shadow:0 1px 3px #12332d24; }
+  .cart-assist button:first-child:hover { background:#20564a; }
+  .cart-privacy { display:flex; gap:8px; align-items:start; font-weight:540; cursor:pointer; line-height:1.5; margin-top:8px; }
+  .cart-privacy a { display:inline; font:inherit; color:#174539; text-decoration:underline; text-underline-offset:2px; padding:0; }
+  .cart-address-actions button:disabled { opacity:.56; cursor:progress; }
+  .cart-place .shipping-address { margin:10px 0; }
+  .cart-place .shipping-address label { display:grid; gap:5px; margin:0; }
+}

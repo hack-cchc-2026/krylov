@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HABITA · Comprador y proveedor</title>
+  <style>
+    body { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) clamp(320px, 30vw, 440px); background: #f6f4ee; }
+    iframe { width: 100%; height: 100dvh; border: 0; min-width: 0; }
+    body.single { grid-template-columns: 1fr; }
+    body.single #vendor { display: none; }
+    @media (max-width: 799px) {
+      body { grid-template-columns: 1fr; }
+      #vendor { display: none; }
+      body.showVendor #vendor { display: block; }
+      body.showVendor #home { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <iframe id="home" title="Comprador" allowfullscreen></iframe>
+  <iframe id="vendor" title="Proveedor"></iframe>
+  <script>
+    const [buyer, supplier] = document.querySelectorAll('iframe')
+    const session = url => new URL(url).searchParams.get('s')
+    const valid = id => /^[A-Z0-9]{8}$/.test(id)
+    const initial = session(location.href)
+    const camera = new URLSearchParams(location.search).get('vista')
+    const view = ['3d','planta'].includes(camera) ? '&vista=' + camera : ''
+    let id = valid(initial) ? initial : crypto.randomUUID().slice(0, 8).toUpperCase()
+    function connect() {
+      history.replaceState(null, '', '?s=' + id + view)
+      supplier.src = '/?s=' + id + '&proveedor'
+      document.body.className = ''
+    }
+    buyer.addEventListener('load', () => {
+      const next = session(buyer.contentWindow.location.href)
+      if (valid(next) && next !== id) {
+        id = next
+        connect()
+      }
+    })
+    window.addEventListener('message', event => {
+      if (event.origin !== location.origin || event.data !== 'switch-role') return
+      if (event.source !== buyer.contentWindow && event.source !== supplier.contentWindow) return
+      if (matchMedia('(max-width: 799px)').matches) {
+        document.body.classList.remove('single')
+        document.body.classList.toggle('showVendor')
+      } else {
+        document.body.classList.remove('showVendor')
+        document.body.classList.toggle('single')
+      }
+    })
+    buyer.src = '/?s=' + id + view
+    connect()
+  </script>
+</body>
+</html>
