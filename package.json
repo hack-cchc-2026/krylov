@@ -1,0 +1,61 @@
+{
+  "name": "habita",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "catalogo:ofertas": "node market/check-expanded.js",
+    "catalogo:agente": "node tests/discovery-ui.js",
+    "catalogo:domicilio": "node tests/discovery-live.js",
+    "catalogo:carritos": "node tests/grouped-carts-live.js",
+    "tiendas:domicilio": "node tests/guest-shops-live.js",
+    "sin-cuenta": "node tests/store-check-live.js",
+    "tiendas": "node tests/guest-live.js",
+    "tiendas:local": "node tests/guest-browser.js",
+    "carritos": "node tests/carts.js",
+    "experiencia": "node tests/experience.js",
+    "ventas": "node tests/sales-ui.js",
+    "encargo": "node tests/brief-ui.js",
+    "unidades": "node tests/unidades.js",
+    "planos": "node tests/plan-ui.js",
+    "domicilio": "node tests/destination-ui.js",
+    "direccion": "node tests/address-live.js",
+    "despacho": "node tests/direct-live.js",
+    "logistica": "node tests/logistics-live.js",
+    "portada": "node tests/portada.js",
+    "menu": "node tests/menu.js",
+    "uf": "node tests/uf-ui.js",
+    "sol": "node tests/daylight-ui.js",
+    "sol:unidades": "node tests/solar-site-ui.js",
+    "sol:3d": "node tests/solar-render.js",
+    "cambios": "node tests/cambios.js",
+    "nitidez": "node tests/nitidez.js",
+    "carritos:direccion": "node tests/cart-address-live.js",
+    "carritos:ui": "node tests/carts-ui.js",
+    "chat": "node tests/chat.js",
+    "panorama": "node tests/panorama.js",
+    "pedidos": "node tests/orders.js",
+    "ofertas": "node market/check.js",
+    "start": "node --env-file-if-exists=.env server.js",
+    "test": "node --test tests/*.test.js",
+    "rehearse": "node tests/rehearse.js",
+    "jury": "node tests/jury.js",
+    "showroom": "node tests/showroom.js",
+    "walk": "node tests/walk.js",
+    "fluidez": "node tests/performance.js",
+    "explore": "node tests/explore.js",
+    "record": "node tests/record.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/instrument-sans": "5.3.1",
+    "playwright-core": "1.56.1",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "sharp": "0.34.4"
+  }
+}
