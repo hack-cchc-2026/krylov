@@ -1839,6 +1839,8 @@ async function showDraft(patch,index,check,estimate=false,empty=false) {
   editor.patch = result.patch
   editor.options=undefined
   draw()
+  // Al editar el formulario, los módulos deben leer el borrador recién calculado.
+  if (!check) visit?.change()
   visit?.syncCamera()
   visit?.refresh()
   syncTrial()

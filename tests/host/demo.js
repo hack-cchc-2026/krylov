@@ -4,9 +4,25 @@ import { join } from 'node:path'
 import sharp from 'sharp'
 import { say, startVoice } from './voice.js'
 
-// Los puntos corresponden a la imagen de prueba de 1280 × 720. El clic
-// atraviesa el picking real de Three, con los muros y el mobiliario presentes.
+// Proyectamos cada ejemplar con la cámara actual, sin intervenir la selección
+// del visor. El clic debe atravesar el lienzo y abrir la ficha esperada.
 export async function demo({page,baseUrl,saleId,unitId}) {
+  await page.route('**/scene.js',async route=>{
+    const response=await route.fetch()
+    const body=(await response.text()).replace('camera.updateMatrixWorld()',`
+      camera.updateMatrixWorld()
+      window.projectPiece=slot=>{
+        const {mesh,item}=pieces.find(piece=>piece.slot===slot)
+        const height=item.kind==='chair' ? .45 : item.height/100
+        const point=mesh.localToWorld(vector(0,height,0)).project(camera)
+        const rect=canvas.getBoundingClientRect()
+        return {x:rect.left+(1+point.x)*rect.width/2,y:rect.top+(1-point.y)*rect.height/2}
+      }
+    `)
+    await route.fulfill({response,body})
+  })
+  await page.goto(baseUrl+'/?s='+saleId+'&vista=planta')
+  await page.locator('#stage canvas[aria-description]').waitFor()
   const api=async path=>(await page.request.get(baseUrl+'/api/'+path)).json()
   const other=(await api('properties')).units.find(unit=>unit.unit==='603')
   const control=()=>Promise.all([api(saleId),api(other.id),api('sales')])
@@ -34,10 +50,14 @@ export async function demo({page,baseUrl,saleId,unitId}) {
     return sharp(await page.screenshot({clip:{x:475,y:95,width:704,height:444}})).greyscale().resize(176,111).raw().toBuffer()
   }
   const distance=(a,b)=>a.reduce((sum,n,i)=>sum+Math.abs(n-b[i]),0)/a.length
-  async function pick(x,y,title) {
+  async function clickPiece(slot) {
     await frames()
-    assert.ok(await page.evaluate(([x,y])=>document.elementFromPoint(x,y).matches('#stage canvas'),[x,y]))
+    const {x,y}=await page.evaluate(slot=>window.projectPiece(slot),slot)
+    assert.ok(await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.matches('#stage canvas'),[x,y]),slot)
     await page.mouse.click(x,y)
+  }
+  async function pick(slot,title) {
+    await clickPiece(slot)
     await card.filter({hasText:title}).waitFor()
     assert.equal(await page.locator('#voice-room').inputValue(),'object')
   }
@@ -65,8 +85,9 @@ export async function demo({page,baseUrl,saleId,unitId}) {
   await page.mouse.move(706,325,{steps:4})
   await page.mouse.up()
   await page.mouse.wheel(0,-90)
+  await frames()
   const living=await picture()
-  await pick(810,502,'HOLMERUD')
+  await pick('coffee:0','HOLMERUD')
   await capture('mesa')
   assert.ok(await page.locator('.product-details').isVisible())
   assert.match(await page.locator('.product-details').textContent(),/SKU/)
@@ -93,12 +114,12 @@ export async function demo({page,baseUrl,saleId,unitId}) {
   assert.ok(returned<3,'Se perdió el encuadre del living · '+returned)
   await click('view:home')
   const plan=await picture()
-  for (const [x,y,name,file] of [
-    [865,370,'Escritorio','escritorio'],[500,285,'Sofá','sofa'],[772,216,'Cama','cama'],
-    [834,239,'Velador','velador-1'],[784,177,'Velador','velador-2'],
-    [653,338,'Silla','silla-1'],[575,358,'Silla','silla-2'],
+  for (const [slot,name,file] of [
+    ['desk:0','Escritorio','escritorio'],['sofa:0','Sofá','sofa'],['bed:0','Cama','cama'],
+    ['night:0','Velador','velador-1'],['night:1','Velador','velador-2'],
+    ['chair:0','Silla','silla-1'],['chair:1','Silla','silla-2'],
   ]) {
-    await pick(x,y,name)
+    await pick(slot,name)
     await capture(file)
     if (name==='Escritorio') {
       assert.match(await page.locator('.product-shop').textContent(),/100 × 48 × 76 cm/)
@@ -122,10 +143,13 @@ export async function demo({page,baseUrl,saleId,unitId}) {
     assert.ok(distance(plan,await picture())<2,'Se perdió la planta al cerrar '+name)
   }
   await say(page,'findProducts',{kind:'bed'})
+  const firstBed=await page.locator('[data-action="tryOption:1"]').textContent()
+  const model=before[0].catalog.find(p=>p.kind==='bed' && firstBed.includes(p.name))
+  assert.ok(model && model.sku!==before[0].settings.choices.bed)
   await click('tryOption:1')
   await page.locator('[data-action="tryOption:1"][aria-pressed=true]').waitFor()
   const bed=await models(),price=await subtotal()
-  assert.match(bed,/Pratta/)
+  assert.ok(bed.includes(model.name+' ('+model.sku+')'))
   await capture('cama-probada')
   // Retener una previsualización ya calculada. El clic posterior en el
   // velador debe ganar aunque la respuesta de la cama llegue después.
@@ -143,7 +167,7 @@ export async function demo({page,baseUrl,saleId,unitId}) {
   const timer=setTimeout(()=>started.reject(new Error('Falta la segunda prueba de cama')),10000)
   try { await started.promise } finally { clearTimeout(timer) }
   const count=writes.length
-  await page.mouse.click(650,230)
+  await clickPiece('night:0')
   await page.locator('.chat-options h3').filter({hasText:'velador'}).waitFor()
   const done=page.waitForResponse(r=>r.url()===url && r.request().method()==='POST')
   release.resolve()

@@ -122,8 +122,12 @@ async function compareBeds(page,ctx) {
   assert.match(speech,/3 opciones de cama/)
   assert.equal(await cards.count(),3)
   const names=await cards.allTextContents()
-  for (const bed of before.catalog.filter(p=>p.kind==='bed'))
-    assert.ok(names.some(text=>text.includes(bed.name) && text.includes('$400.000')))
+  // La conversación muestra tres opciones compatibles del catálogo ampliado.
+  const beds=names.map(text=>before.catalog.find(p=>p.kind==='bed' && text.includes(p.name)))
+  assert.ok(beds.every(Boolean),names.join('\n'))
+  assert.equal(new Set(beds.map(bed=>bed.sku)).size,3)
+  for (const [index,bed] of beds.entries())
+    assert.ok(names[index].includes('$'+bed.price.toLocaleString('es-CL')))
   const original=await stage.getAttribute('aria-description')
   await evidence(page,'604-camas')
   const change=page.waitForResponse(r=>r.url()===ctx.baseUrl+'/api/'+ctx.saleId &&
@@ -131,11 +135,13 @@ async function compareBeds(page,ctx) {
   assert.match(await say(page,'previewAlternative',{position:2}),/Opción 2 en 3D/)
   const draft=await (await change).json()
   const sku=draft.settings.choices.bed
-  const model=draft.catalog.find(p=>p.sku===sku)
-  assert.ok(names[1].includes(model.name))
+  assert.equal(beds[1].sku,sku)
   assert.equal(draft.settings.work,true)
   assert.equal(await cards.nth(1).getAttribute('aria-pressed'),'true')
-  assert.ok((await stage.getAttribute('aria-description')).includes(sku) && !original.includes(sku))
+  const changed=await stage.getAttribute('aria-description')
+  assert.notEqual(changed,original)
+  // El segundo dormitorio puede tener ya el mismo modelo.
+  assert.equal(changed.split('('+sku+')').length-1,draft.quote.lines.find(line=>line.sku===sku).qty)
   await evidence(page,'604-segunda')
   assert.match(await say(page,'restoreItem'),/Opción 3 en 3D/)
   assert.equal(await stage.getAttribute('aria-description'),original)
@@ -712,8 +718,6 @@ for (const {keys,typed,expired,history} of [
         result.pitch=true
         result.sequence=await sequence(page,ctx)
         await page.emulateMedia({reducedMotion:'reduce'})
-        await page.goto(ctx.baseUrl+'/?s='+ctx.saleId+'&vista=planta')
-        await page.locator('#stage canvas[aria-description]').waitFor()
         result.demo=await demo(ctx)
       } else if (keys.includes('items')) await manual(page,ctx)
       else if (keys.includes('offers')) await textOnly(page,ctx)

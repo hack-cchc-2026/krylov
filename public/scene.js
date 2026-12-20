@@ -409,9 +409,11 @@ export function createScene(stage, onSelect, plan=null, studio=null, onWalk=()=>
     if (name === view) angles.delete(name)
     else if (!flight && (Object.hasOwn(rooms,view) || view === 'home')) {
       const room = view==='piloto' || view==='ventana' ? 'inside' : view
-      angles.set(room,[...pose])
+      angles.set(room,{pose:[...pose],zoom:manualZoom})
     }
-    move(name, angles.get(name) || views[name], 1460)
+    const saved=angles.get(name)
+    move(name, saved?.pose ?? views[name], 1460)
+    if (saved) manualZoom=saved.zoom
   }
   let separation = 0,
     supplier = null,

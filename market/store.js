@@ -167,6 +167,7 @@ function configure(state, patch, preview, geometry) {
     const preferred=selection(assess(state.items,next,state.today,state.exclusions?.[next.district]),next)
     for(const kind of compactKinds)next.choices[kind]=preferred[kind]
   }
+  const initialBed=next.choices.bed
   for (const [kind,sku] of Object.entries(patch.choices || {})) {
     const discovered=discoveryRecord(sku)
     check(keys.has(kind) && (geometry || !bySku.get(sku)?.planSize) && (bySku.get(sku) || discovered)?.kind===kind,'El modelo no corresponde a la pieza.')
@@ -192,6 +193,15 @@ function configure(state, patch, preview, geometry) {
       JSON.stringify(next.twins??[])!==JSON.stringify(current.twins??[]) ||
       JSON.stringify(next.bedChoices??{})!==JSON.stringify(current.bedChoices??{})
     state.design=resize?distribution(next,state.items,geometry):base
+    // Al probar otra cama con el escritorio aún en borrador, la distribución
+    // se recalcula desde la última versión guardada. Conservar el hueco de la
+    // cama original permite volver a ella sin desplazar los veladores.
+    if(next.work!==current.work && initialBed!==next.choices.bed) {
+      const original=distribution({...next,choices:{...next.choices,bed:initialBed}},state.items,geometry)
+      const catalog=assess(state.items,next,state.today,state.exclusions?.[next.district],{})
+      if(original.placements.some(p=>p.kind==='bed' && !p.sku) &&
+         evaluate(next,catalog,geometry,true,original).feasible)state.design=original
+    }
     // Un comedor de hasta seis puestos permite una mesa más corta si con
     // la larga se pierden sillas o algún conjunto de prioridad superior.
     if(resize && next.seats===6 && !next.locks.includes('dining') && !patch.choices?.dining &&

@@ -76,6 +76,24 @@ test('dos dormitorios y seis puestos mantienen códigos y cantidades en miniatur
   assert.equal(original.quote.total,start.quote.total)
 })
 
+test('probar una cama con el escritorio en borrador conserva los veladores y permite volver al modelo original',t=>{
+  const {store,start}=session(t)
+  assert.equal(start.settings.work,false)
+  const patch={work:true,budget:5_000_000}
+  const draft=store.preview(id,patch)
+  const original=draft.settings.choices.bed
+  const smaller=beds(draft)[1].sku
+  assert.ok(smaller && smaller!==original)
+  const trial=store.preview(id,{...patch,choices:{bed:smaller}})
+  assert.ok(trial.quote.feasible)
+  assert.equal(trial.quote.lines.find(line=>line.sku===smaller).qty,2)
+  assert.deepEqual(trial.placements,draft.placements)
+  const restore=trial.alternatives.bed.find(item=>item.sku===original)
+  assert.ok(restore?.feasible)
+  assert.equal(restore.total,draft.quote.total)
+  assert.deepEqual(store.get(id).settings,start.settings)
+})
+
 test('una cama en stock impide preparar dos unidades de la misma referencia',async t=>{
   const {start,patch,act}=session(t,1)
   const s=await act(start,'configure',patch)
