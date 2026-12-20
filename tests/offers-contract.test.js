@@ -4,7 +4,7 @@ import test,{before,after} from 'node:test'
 import assert from 'node:assert/strict'
 import {startHost,call} from './offers/host.js'
 import {seed604,saveVisit,forbidden} from './offers/journey.js'
-import {ownedChair,externalDesk,termsOf,referenceOf,UF_CLP,SERVICES_CLP,CATALOG_TOTAL} from './offers/fixtures.js'
+import {ownedChair,externalDesk,termsOf,referenceOf,UF_CLP,SERVICES_CLP,CATALOG_TOTAL,PRICES} from './offers/fixtures.js'
 import {simulateCredit} from '../market/promotion.js'
 import {dayAfter,today} from '../engine/calendar.js'
 
@@ -100,13 +100,14 @@ test('sin evidencia no hay ahorro', async()=>{
   assert.match(promotion.reason,/evidencia/i)
 })
 
-test('un precio sin despacho conocido deja totalClp:null y lista el pendiente', async()=>{
+test('sin puesto de trabajo se suma solo el despacho conocido y el total queda pendiente', async()=>{
   const sale=ids.otherSaleId
   await setTerms(termsOf({sellers:{'IKEA Chile':{deliveryClp:30000}}}),sale)
   const {quote}=await quoteOf({},0,sale)
   assert.equal(quote.totalClp,null)
   assert.ok(quote.pending.length>=3)
-  assert.ok(quote.knownClp>CATALOG_TOTAL)
+  assert.equal(quote.catalogClp,CATALOG_TOTAL-PRICES.desk-PRICES.office)
+  assert.equal(quote.knownClp,quote.catalogClp+30000)
 })
 
 test('crédito hipotético: +54 UF → 0,30 al mes y 90,04 UF totales, sin citar al banco', async()=>{
