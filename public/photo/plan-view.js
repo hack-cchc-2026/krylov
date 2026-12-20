@@ -1,5 +1,6 @@
 import {Matrix4} from 'three'
 import {floorShape,kitchenSite} from '../plan-architecture.js'
+import {bathroomReserves} from '../bath-fixtures.js'
 import {isDoor,itemAt,pilot,passages} from './placement.js'
 import {guessTarget} from './spec.js'
 import {photoModels} from './collection.js'
@@ -155,6 +156,11 @@ export function planView(stage,state,index,reserve,positions,photoIndex=0) {
   architecture(svg,world,plan || olivo)
 
   const add=(kind,place,item)=>symbol(world,kind,item).setAttribute('transform',pose({...item,...place}))
+  function reservedArea({x,z,angle},width,depth) {
+    draw(world,'rect',{transform:'translate('+x+' '+z+') rotate('+(-angle)+')',
+      x:-width/2,y:-depth/2,width,height:depth,rx:.025,
+      fill:'url(#plan-reserved)',stroke:'#71665a','stroke-width':.022})
+  }
   const kitchen=plan && kitchenSite(state.basePlacements ?? state.placements,state.kitchen)
   if(kitchen) {
     const {x,z,angle}=kitchen
@@ -163,13 +169,9 @@ export function planView(stage,state,index,reserve,positions,photoIndex=0) {
     draw(counter,'rect',{x:-width/2,y:-depth/2,width,height:depth,fill:'url(#plan-reserved)'})
     const size=legacy?{x:.125,z:0,width:148,depth:68}:{x:0,z:0,width:100*width,depth:100*depth}
     symbol(counter,'counter').setAttribute('transform',pose(size))
-    if(kitchen.extension) {
-      const {x,z,angle,width,depth}=kitchen.extension
-      draw(world,'rect',{transform:'translate('+x+' '+z+') rotate('+(-angle)+')',
-        x:-width/2,y:-depth/2,width,height:depth,rx:.025,
-        fill:'url(#plan-reserved)',stroke:'#71665a','stroke-width':.022})
-    }
+    if(kitchen.extension)reservedArea(kitchen.extension,kitchen.extension.width,kitchen.extension.depth)
   } else if(!plan)add('counter',{x:1.95,z:-2.46},{width:203,depth:68})
+  for(const {place,item} of bathroomReserves(plan))reservedArea(place,item.width/100,item.depth/100)
   if(reserve)add('olive',reserve.place,reserve.item)
   else if(!plan)add('olive',{x:3.335,z:-.547},{width:59,depth:80})
   // La alfombra queda debajo incluso si en el catálogo sigue a la mesa.

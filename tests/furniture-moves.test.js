@@ -8,7 +8,8 @@ import sharp from 'sharp'
 import {createMarketStore} from '../market/store.js'
 import {createPortfolio} from '../property/index.js'
 import {createSales} from '../property/sales.js'
-import {tracePlan} from '../public/plan-trace.js'
+import {mirrorPlan,tracePlan} from '../public/plan-trace.js'
+import {bathroomReserves} from '../public/bath-fixtures.js'
 import {furnitureKey,furnitureSite,itemAt,modelSite} from '../public/photo/placement.js'
 
 const file=fileURLToPath(new URL('../public/atelier/plano-ejemplo.png',import.meta.url))
@@ -22,12 +23,12 @@ const photoModel={name:'Silla',target:'Silla',parts:[
   ['Base','box','#9b8034','wood',48,84,40,0,42,0,0,0,0,0,0]
 ]}
 
-function setup(t) {
+function setup(t,plan=geometry) {
   const dir=mkdtempSync(join(tmpdir(),'habita-muebles-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const portfolio=createPortfolio(dir)
   const {units:[unit]}=portfolio.act({type:'create',role:'inmobiliaria',project:'Arrayán',district:'Ñuñoa',
-    units:[{unit:'604',floor:6,area:65,bedrooms:2,bathrooms:1}],geometry})
+    units:[{unit:'604',floor:6,area:65,bedrooms:2,bathrooms:1}],geometry:plan})
   const sales=createSales(dir,portfolio,day)
   const {sale:{id}}=sales.act({type:'create',unitId:unit.id,alias:'Visita A',requestId:'visita-001'})
   const reopen=()=>createMarketStore(dir,undefined,day,portfolio.get,createSales(dir,portfolio,day))
@@ -79,6 +80,30 @@ test('la API rechaza escala, posiciones falsas, puertas, muros, objetos y solapa
   for(const furnitureMoves of [null,[],{'chair:2':free},{'tv:0':free},{'chair:1':null},
     {'chair:0':free,'chair:1':free}])assert.throws(()=>store.preview(id,{furnitureMoves}),{status:400})
   assert.deepEqual(store.get(id),before)
+})
+
+test('los sanitarios impiden mover muebles y colocar fotos incluso al reflejar el plano',async t=>{
+  for(const axis of [null,'x','z']) {
+    const plan=axis?{...geometry,walls:mirrorPlan(geometry,axis).walls}:geometry
+    const {id,store,save}=setup(t,plan)
+    const before=store.get(id)
+    const fixtures=bathroomReserves(before.unit.geometry)
+    assert.deepEqual(fixtures.map(f=>f.place.kind).sort(),['basin','shower','toilet'])
+    const index=before.placements.findIndex(p=>p.kind==='chair')
+    const key=furnitureKey(before.placements,index)
+    const {width,depth,height}=itemAt(before,before.placements[index])
+    const site=furnitureSite(before,index),photo=modelSite(before)
+    for(const {place:{x,z,kind}} of fixtures) {
+      const move={x,z,angle:37}
+      assert.equal(site.check({...move,width,depth,height}).ok,false,kind)
+      assert.equal(photo.check({...move,...size}).ok,false,kind)
+      for(const patch of [{furnitureMoves:{[key]:move}},{photoModel:{...photoModel,transform:{...move,...size}}}]) {
+        assert.throws(()=>store.preview(id,patch),{status:400})
+        await assert.rejects(save(patch),{status:400})
+      }
+    }
+    assert.deepEqual(store.get(id),before)
+  }
 })
 
 test('la revisión de un destino excluye solo la instancia activa y conserva las reservas fijas',t=>{

@@ -1,6 +1,7 @@
 import { floorShape, kitchenSite } from '../plan-architecture.js'
 import { thresholds } from '../floor-shape.js'
 import { plantReserve } from '../plan-decor.js'
+import { bathroomReserves } from '../bath-fixtures.js'
 import { spaces, inSpace as inRoom, boundsOf } from '../room-space.js'
 import { unpackModel, validTransform } from './spec.js'
 import { measureModel } from './model.js'
@@ -76,6 +77,9 @@ function occupied(state,shape,reserve,active) {
       const window=!door && spans.includes(edge) && ['sofa','console','washer','fridge'].includes(active?.kind)
       const margin=window ? 0 : active?.roomId ? .034 : .04
       add(alongZ?d:c,alongZ?c:d,b-a+t,door?1.56:window?1.14:t,alongZ?Math.PI/2:0,door,false,margin)
+    }
+    for(const {place,item} of bathroomReserves(state.unit.geometry)) {
+      add(place.x,place.z,item.width/100,item.depth/100,place.angle*Math.PI/180)
     }
   }
   for(const p of state.placements) {
