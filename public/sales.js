@@ -1,11 +1,12 @@
 import {connectHeader} from './site-header.js'
-import {esc,icon,money} from './ui.js'
+import {esc,icon,money,pilotId,tourId} from './ui.js'
 import {marketStyles} from './styles.js'
 import {salesIntent,storeBrief} from './design-brief.js'
 
 const main=document.querySelector('main')
 const createDialog=document.querySelector('#new-sale')
 const detail=document.querySelector('#sales-detail')
+const confirmation=document.querySelector('#delete-sale')
 const message=document.querySelector('#message')
 const params=new URLSearchParams(location.search)
 const zone='America/Santiago'
@@ -259,13 +260,20 @@ function busy(form,flag){
   form.setAttribute('aria-busy',String(flag))
 }
 function showDetails(s){
-  if(!s)return notice('Esta propuesta ya no está disponible.')
+  if(!s){
+    if(confirmation.open)confirmation.close()
+    if(detail.open)detail.close()
+    locationFor()
+    return notice('Esta propuesta ya no está disponible.')
+  }
   const u=byId.get(s.unitId)
   const booking=winner(s.unitId)
   const other=booking && booking.id!==s.id
   const saved=s.saved
   const style=marketStyles[saved?.style]
   const current=s.status==='draft'?'open':s.status
+  const protectedReason=[pilotId,tourId].includes(s.id)?'Esta propuesta de ejemplo se usa en la portada y no se puede eliminar.':
+    current==='reserved'?'Para eliminar esta propuesta, primero quita la reserva registrada.':''
   const actions={open:saved?'Propuesta guardada':'Borrador',followup:'En seguimiento',reserved:'Reserva registrada',lost:'Descartada'}
   const statusOptions=Object.entries(actions).map(([id,title])=>`<option value="${id}" ${id===current?'selected':''} ${id==='reserved' && (!saved||other)?'disabled':''}>${title}</option>`).join('')
   detail.innerHTML=`<form autocomplete="off">
@@ -286,6 +294,7 @@ function showDetails(s){
         ${e.next?`<small>Contacto previsto · ${day(e.next)}</small>`:''}
         ${e.saved?`<small>Al reservar · ${marketStyles[e.saved.style].title} · ${money(e.saved.total)} en productos</small>`:''}</li>`).join('')}</ol>
     </details>
+    ${protectedReason?`<p class="hint">${protectedReason}</p>`:'<button type="button" class="delete-sale">Eliminar propuesta</button>'}
   </form>`
   const form=detail.querySelector('form')
   const {status,next}=form.elements
@@ -295,7 +304,7 @@ function showDetails(s){
     const follow=status.value==='followup'
     next.required=follow
     next.disabled=!follow
-    detail.querySelector('#next-field').hidden=!follow
+    form.querySelector('#next-field').hidden=!follow
     const release=current==='reserved' && status.value!==current
     const reserve=current!=='reserved' && status.value==='reserved'
     consequence.hidden=!release && !reserve && current!=='reserved'
@@ -307,27 +316,42 @@ function showDetails(s){
   }
   status.onchange=next.oninput=adjust
   adjust()
-  form.onsubmit=async e=>{
-    e.preventDefault()
-    const change={type:'update',id:s.id,version:s.version,status:status.value,next:status.value==='followup'?next.value:''}
+  async function save(change){
     busy(form,true)
     try{
-      const {sale}=await api('sales',change)
+      const {sale,deleted}=await api('sales',{id:s.id,version:s.version,...change})
       ++generation
-      sales=[sale,...sales.filter(row=>row.id!==sale.id)]
+      sales=sales.filter(row=>row.id!==s.id)
+      if(!deleted){
+        sales.unshift(sale)
+        filter=''
+      }
       detail.close()
       locationFor()
-      filter=''
       render()
-      notice(sale.status==='reserved'?'Reserva registrada para '+u.label:'Seguimiento guardado')
+      notice(deleted?'Propuesta eliminada':sale.status==='reserved'?'Reserva registrada para '+u.label:'Seguimiento guardado')
     }catch(err){
-      if(err.status===409){
+      if(err.status===409 || err.status===404){
         await synchronize()
         const latest=sales.find(row=>row.id===s.id)
-        if(latest)showDetails(latest)
+        if(!latest || err.status===404)return showDetails(null)
+        showDetails(latest)
       }
       detail.querySelector('.error').textContent=err.message
     }finally{busy(form,false);adjust()}
+  }
+  form.onsubmit=e=>{
+    e.preventDefault()
+    save({type:'update',status:status.value,next:status.value==='followup'?next.value:''})
+  }
+  const remove=form.querySelector('.delete-sale')
+  if(remove)remove.onclick=()=>{
+    confirmation.querySelector('#delete-buyer').textContent=s.alias+' · '+u.label
+    confirmation.returnValue='cancel'
+    confirmation.onclose=()=>{
+      if(confirmation.returnValue==='delete' && form.isConnected)save({type:'delete'})
+    }
+    confirmation.showModal()
   }
   locationFor(s)
   if(!detail.open)detail.showModal()

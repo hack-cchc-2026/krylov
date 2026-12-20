@@ -19,6 +19,17 @@
   </main>
   <dialog id="new-sale" aria-labelledby="new-title"></dialog>
   <dialog id="sales-detail" aria-labelledby="sale-title"></dialog>
+  <dialog id="delete-sale" aria-labelledby="delete-title" aria-describedby="delete-buyer delete-note">
+    <form method="dialog">
+      <p class="eyebrow" id="delete-buyer"></p>
+      <h2 id="delete-title">¿Eliminar propuesta?</h2>
+      <p id="delete-note">Se borrarán el diseño, la cotización y el historial de esta visita. La unidad y las demás propuestas se conservarán. Esta acción no se puede deshacer.</p>
+      <div class="actions">
+        <button value="cancel" autofocus>Cancelar</button>
+        <button value="delete" class="primary">Eliminar propuesta</button>
+      </div>
+    </form>
+  </dialog>
   <div id="message" role="status"></div>
 </body>
 </html>

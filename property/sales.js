@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { today, validDate } from '../engine/calendar.js'
 import { activeFurniture } from '../public/photo/furniture.js'
@@ -29,11 +29,10 @@ export function createSales(dir, portfolio, day=today) {
   const path=id=>join(folder,id+'.json')
   const read=id=>JSON.parse(readFileSync(path(id),'utf8'))
   function remember({request,sale,state}){
-    index.set(sale.id,{request,sale,prepared:!!state?.prepared})
+    index.set(sale.id,{request,sale,prepared:!!state?.prepared,inode:statSync(path(sale.id)).ino})
   }
-  for(const file of readdirSync(folder)){
-    if(!/^[A-Z0-9]{8}\.json$/.test(file))continue
-    const record=read(file.slice(0,8))
+  function loadRecord(id){
+    const record=read(id)
     const {sale,state}=record
     // Corregir en memoria las fichas antiguas sin recalcular precios ni tocar las reservas.
     if(sale.saved?.work && state?.settings) {
@@ -43,6 +42,23 @@ export function createSales(dir, portfolio, day=today) {
     }
     remember(record)
   }
+  // Dos puertos pueden compartir la biblioteca. Al cambiar el directorio,
+  // retirar las fichas eliminadas y releer solo los archivos reemplazados.
+  let revision
+  function refresh(){
+    const latest=statSync(folder,{bigint:true}).mtimeNs
+    if(latest===revision)return
+    const missing=new Set(index.keys())
+    for(const file of readdirSync(folder)){
+      if(!/^[A-Z0-9]{8}\.json$/.test(file))continue
+      const id=file.slice(0,8)
+      missing.delete(id)
+      if(index.get(id)?.inode!==statSync(path(id)).ino)loadRecord(id)
+    }
+    for(const id of missing)index.delete(id)
+    revision=latest
+  }
+  refresh()
   function commit(record){
     const target=path(record.sale.id)
     const temp=target+'.'+randomUUID()+'.tmp'
@@ -82,11 +98,23 @@ export function createSales(dir, portfolio, day=today) {
     commit({sale,request,state:null})
     return sale
   }
-  function update(action){
+  function currentRow(action){
     const row=index.get(action.id)
     check(row,'No encontramos la propuesta.',404)
-    const current=row.sale
-    check(action.version===current.version,'El seguimiento cambió. Actualiza la lista e inténtalo otra vez.',409)
+    check(action.version===row.sale.version,'La propuesta cambió. Revisa la última versión e inténtalo otra vez.',409)
+    return row
+  }
+  function remove(action){
+    const {sale,prepared}=currentRow(action)
+    check(sale.status!=='reserved','Quita la reserva registrada antes de eliminar la propuesta.',409)
+    check(!prepared,'Esta propuesta tiene un pedido preparado. Vuelve a editarlo en 3D antes de eliminarla.',409)
+    unlinkSync(path(sale.id))
+    index.delete(sale.id)
+    rmSync(join(dir,'offers',sale.id+'.json'),{force:true})
+    return {deleted:sale.id}
+  }
+  function update(action){
+    const {sale:current}=currentRow(action)
     const {status,next=''}=action
     check(['open','followup','reserved','lost'].includes(status),'Elige un estado de seguimiento válido.')
     if(status==='followup')check(validDate(next) && next>=day(),'Indica una fecha de seguimiento desde hoy.')
@@ -106,12 +134,18 @@ export function createSales(dir, portfolio, day=today) {
     commit(record)
     return record.sale
   }
+  const allowedFields={
+    create:['type','alias','unitId','requestId'],
+    update:['type','id','status','version','next'],
+    delete:['type','id','version'],
+  }
   function act(action){
-    const createNew=action.type==='create'
-    check(createNew || action.type==='update','Acción de seguimiento desconocida.')
-    const fields=createNew?['type','alias','unitId','requestId']:['type','id','status','version','next']
-    check(Object.keys(action).every(k=>fields.includes(k)),'No incluyas datos adicionales en el seguimiento.')
-    return {sale:structuredClone(createNew?create(action):update(action))}
+    const {type}=action
+    check(typeof type==='string' && Object.hasOwn(allowedFields,type),'Acción de seguimiento desconocida.')
+    check(Object.keys(action).every(k=>allowedFields[type].includes(k)),'No incluyas datos adicionales en el seguimiento.')
+    refresh()
+    if(type==='delete')return remove(action)
+    return {sale:structuredClone(type==='create'?create(action):update(action))}
   }
 
   // Las cotizaciones solo cuentan como guardadas al aplicar una decisión en
@@ -134,5 +168,5 @@ export function createSales(dir, portfolio, day=today) {
     }
     commit({request:row.request,sale,state})
   }
-  return {act,list,unitId,prepared,load,save}
+  return {act,list,unitId,prepared,load,save,refresh}
 }

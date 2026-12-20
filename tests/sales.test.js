@@ -7,6 +7,7 @@ import {once} from 'node:events'
 import {dayAfter,today} from '../engine/calendar.js'
 import {createPortfolio} from '../property/index.js'
 import {createSales} from '../property/sales.js'
+import {createOffersStore} from '../features/offers/store.js'
 import {createMarketStore} from '../market/store.js'
 
 const day=()=>'2026-12-16'
@@ -14,6 +15,7 @@ const project={type:'create',role:'inmobiliaria',project:'El Arrayán',district:
   units:['801','802'].map(unit=>({floor:8,unit,area:42.6,bedrooms:1,bathrooms:1}))}
 const create=(unitId,alias='Visita A',requestId='registro-1')=>({type:'create',unitId,alias,requestId})
 const change=({id,version},status,next='')=>({type:'update',id,version,status,next})
+const remove=({id,version})=>({type:'delete',id,version})
 function setup(reader,dir=mkdtempSync(join(tmpdir(),'habita-sales-'))){
   const portfolio=createPortfolio(dir)
   if(!portfolio.index().length)portfolio.act(project)
@@ -44,6 +46,49 @@ test('las visitas son idempotentes, usan alias por unidad y se listan sin abrir 
   assert.equal(results.length,2)
   assert.doesNotMatch(JSON.stringify(results),/request|catalog|settings|geometry|lat|solar/)
   assert.deepEqual(readdirSync(dir).sort(),['portfolio.json','sales'])
+})
+
+test('eliminar una visita borra su diseño y oferta, libera el alias y conserva las demás visitas',async t=>{
+  const {dir,sales,market,apply,find,a}=setup()
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const {sale}=sales.act(create(a.id))
+  const {sale:other}=sales.act(create(a.id,'Visita B','registro-2'))
+  const second=setup(undefined,dir)
+  await apply(sale.id,{style:'clay'})
+  const offers=createOffersStore({dir,sales,market})
+  offers.putTerms(sale.id,{version:0,commissionUf:1})
+  offers.putTerms(other.id,{version:0,commissionUf:2})
+  assert.throws(()=>second.sales.act(remove(sale)),{status:409})
+  const saved=find(sale.id)
+  assert.throws(()=>sales.act({...remove(saved),unitId:a.id}),{status:400})
+  const reserved=sales.act(change(saved,'reserved')).sale
+  assert.throws(()=>sales.act(remove(reserved)),{status:409})
+  const released=sales.act(change(reserved,'open')).sale
+  assert.deepEqual(sales.act(remove(released)),{deleted:sale.id})
+  assert.throws(()=>sales.act(remove(released)),{status:404})
+  second.sales.refresh()
+  assert.deepEqual(second.sales.list().sales,[other])
+  for(const folder of ['sales','offers'])assert.deepEqual(readdirSync(join(dir,folder)),[other.id+'.json'])
+  const again=setup(undefined,dir)
+  assert.deepEqual(again.sales.list().sales,[other])
+  assert.throws(()=>again.market.get(sale.id),{status:404})
+  const draft=again.sales.act(create(a.id,'Visita A','registro-3')).sale
+  assert.notEqual(draft.id,sale.id)
+  again.sales.act(remove(draft))
+  assert.deepEqual(again.sales.list().sales,[other])
+})
+
+test('una actualización de precios pendiente no recrea una visita eliminada',async t=>{
+  const pending=Promise.withResolvers()
+  const {dir,sales,market,a}=setup(()=>pending.promise)
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const {sale}=sales.act(create(a.id))
+  const reading=market.act(sale.id,{type:'refresh',version:market.get(sale.id).version})
+  sales.act(remove(sale))
+  pending.resolve(new Map())
+  await assert.rejects(reading,{status:404})
+  assert.deepEqual(readdirSync(dir).sort(),['portfolio.json','sales'])
+  assert.deepEqual(readdirSync(join(dir,'sales')),[])
 })
 
 test('la sala rechaza contactos, direcciones y campos ajenos al seguimiento',()=>{

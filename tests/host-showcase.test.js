@@ -71,6 +71,10 @@ test('la portada local conserva la sesión, los dos planos y las visitas de voz 
     assert.equal((await get(path)).status,200)
   }
   for(const id of [pilot,tour]) {
+    const {sales}=await (await get('/api/sales')).json()
+    const response=await post('sales',{type:'delete',id,version:sales.find(s=>s.id===id).version})
+    assert.equal(response.status,409)
+    assert.match((await response.json()).error,/portada/)
     const page=await get('/?s='+id+'&vista=3d&ambiente=inside')
     assert.match(await page.text(),/id="voice-start"/)
     const state=await (await get('/api/'+id)).json()

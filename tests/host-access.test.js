@@ -111,6 +111,7 @@ test('solo se conservan accesos con proyecto y visitas existentes de la inmobili
     assert.equal((await post(id, {type:'configure', version:1, patch:{}})).status, 404)
     assert.equal((await post('sales',{type:'create',unitId:id,alias:'Visita X',requestId:crypto.randomUUID()})).status, 404)
     assert.equal((await post('sales',{type:'update',id,version:1,status:'lost'})).status, 404)
+    assert.equal((await post('sales',{type:'delete',id,version:1})).status, 404)
     assert.equal((await post('properties',{type:'update',id,unit:'701'})).status, 403)
   }
   for (const type of ['create','preview'])
@@ -220,6 +221,22 @@ test('orientar un proyecto exige acceso a cada unidad y avisa a las visitas sin 
   assert.deepEqual(readdirSync(dataDir),files)
 })
 
+test('eliminar una propuesta cierra su visor en vivo y revoca los enlaces anteriores', {timeout:10000}, async t=>{
+  const {sale,get,post}=await start(t)
+  const path='/api/'+sale.id
+  const stream=await get(path+'/events')
+  const reader=stream.body.pipeThrough(new TextDecoderStream()).getReader()
+  await readEvent(reader)
+  const action={type:'delete',id:sale.id,version:sale.version}
+  assert.equal((await post('sales',action,{Cookie:''})).status,401)
+  assert.equal((await post('sales',action)).status,200)
+  assert.equal((await reader.read()).done,true)
+  assert.equal((await post('sales',action)).status,404)
+  assert.equal((await get(path)).status,404)
+  assert.equal((await get('/ventas.html?propuesta='+sale.id)).status,302)
+  assert.equal((await get('/api/'+sale.unitId)).status,200)
+})
+
 test('un pedido de visita o de unidad bloquea todo el lote sin abrir cotizaciones', async t => {
   const reader = async items => new Map(items.map(item=>[item.sku,{
     price:item.price,availability:'listed',checkedAt:'2026-12-15T16:00:00Z',
@@ -234,6 +251,12 @@ test('un pedido de visita o de unidad bloquea todo el lote sin abrir cotizacione
     const chosen = await (await post(id,{type:'configure',version:initial.version,patch:{}})).json()
     const ready = await (await post(id,{type:'prepare',version:chosen.version})).json()
     assert.ok(ready.prepared)
+    if(id===sale.id){
+      const {sales}=await (await get('/api/sales')).json()
+      const response=await post('sales',{type:'delete',id,version:sales.find(s=>s.id===id).version})
+      assert.equal(response.status,409)
+      assert.match((await response.json()).error,/pedido preparado/)
+    }
     const scope = id===sale.id?'visits':'units'
     assert.equal((await post(scope+'/'+id+'/voice',{version:ready.version})).status,409)
   }

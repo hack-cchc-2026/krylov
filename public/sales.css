@@ -126,6 +126,14 @@ li {border-top:1px solid var(--line);padding-block:10px;display:flex;flex-wrap:w
 li time {color:var(--muted)}
 li b {font-weight:570}
 li small {width:100%;font-size:13px}
+.delete-sale {color:#a53718;font-size:14px;min-height:44px;margin-top:8px}
+.delete-sale:hover {text-decoration:underline;text-underline-offset:3px}
+#delete-sale .eyebrow {overflow-wrap:anywhere}
+#delete-note {margin:18px 0;color:var(--muted)}
+#delete-sale .actions {justify-content:flex-end;gap:12px 22px}
+#delete-sale button {min-height:44px}
+#delete-sale .primary {width:auto;margin:0;background:#a53718}
+#delete-sale .primary:hover {background:#822b13}
 #message:not(:empty) {position:fixed;bottom:26px;left:50%;transform:translateX(-50%);max-width:92vw;width:max-content;background:var(--ink);
   padding:12px 23px;color:white;border-radius:20px;box-shadow:0 5px 24px #13201821;pointer-events:none;font-size:14px}
 @media(max-width:1050px) {

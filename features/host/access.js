@@ -83,7 +83,7 @@ export function createAccess(dataDir, portfolio, sales) {
   }
   function mayEditSales(action) {
     if (Object.hasOwn(action, 'orgId') || Object.hasOwn(action, 'role')) return false
-    if (action.type === 'update') return !!visit(action.id)
+    if (action.type === 'update' || action.type === 'delete') return !!visit(action.id)
     if (action.type === 'create') return !!unit(action.unitId)
     return true
   }

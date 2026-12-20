@@ -184,7 +184,11 @@ export async function createHostServer({
     if (!action || typeof action.type !== 'string') return json(res, { error:'Falta la acción.' },400)
     if (tracking) {
       if (!access.mayEditSales(action)) return reject(res)
-      return json(res,sales.act(action))
+      if (action.type==='delete' && showcase && [showcase.pilot,showcase.tour].includes(action.id))
+        return json(res,{error:'Esta propuesta de ejemplo se usa en la portada y no se puede eliminar.'},409)
+      const result=sales.act(action)
+      if (result.deleted) for (const client of clients.get(result.deleted)?.keys() ?? []) client.end()
+      return json(res,result)
     }
     if(properties) {
       portfolio.refresh()
@@ -342,6 +346,7 @@ export async function createHostServer({
       if (pathname.startsWith('/api/')) {
         if (!demo && !access.signedIn(req)) return reject(res,401)
         portfolio?.refresh()
+        sales?.refresh()
         if (pathname === '/api/habita/modules') {
           if (req.method !== 'GET') return res.writeHead(405, {Allow:'GET'}).end()
           if (!demo && searchParams.has('s')) {
@@ -388,6 +393,7 @@ export async function createHostServer({
       const home = !demo && (pathname === '/' || pathname === '/inicio.html') && !searchParams.size
       if (!demo && (pathname === '/' || pathname.toLowerCase().endsWith('.html'))) {
         portfolio.refresh()
+        sales.refresh()
         res.setHeader('X-Frame-Options', 'DENY')
         if (home || pathname === '/ventas.html' || pathname === '/unidades.html') {
           if (!access.enter(req, res)) return

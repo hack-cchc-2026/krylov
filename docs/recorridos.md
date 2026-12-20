@@ -19,6 +19,12 @@ En Arrayán 604 puedes ir directo a **Dormitorio 1** y **Dormitorio 2** desde la
 
 En el visor de una unidad editable pulsa **Hablar con HABITA** o abre **Más opciones** para elegir una habitación, acercar la cámara, cambiar la iluminación y ajustar la voz. Puedes probar alternativas sin abrir una propuesta de comprador.
 
+## Eliminar una propuesta
+
+En **Mis proyectos → Propuestas**, abre la ficha del comprador y pulsa **Eliminar propuesta** debajo de **Historial de la visita**. Comprueba el alias y la unidad antes de confirmar. Se borran el diseño, la cotización y el seguimiento de esa visita. Para conservar el historial, cambia el estado a **Descartada** y guarda el seguimiento.
+
+Si hay una reserva vigente, quítala primero desde la ficha. Si hay un pedido preparado, vuelve a editarlo en 3D antes de eliminar la propuesta. Las dos propuestas de ejemplo que usa la portada están protegidas.
+
 ## Moverse en 3D
 
 | Gesto | Planta | Interior |

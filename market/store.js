@@ -320,9 +320,12 @@ export function createMarketStore(dir, reader=createReader(), clock=today, getPr
     return {...scene,items,style}
   }
   function read(id,preview=false) {
+    // Una lectura de precios puede terminar después de eliminar la visita.
+    // No crear una sesión independiente con su antiguo identificador.
+    const unit=getUnit(id)
+    check(!sales || unit,'No encontramos la propuesta o unidad.',404)
     let state=load(id)
     const day=clock()
-    const unit=getUnit(id)
     const revision=unit?digest(unit):undefined
     if (!state) {
       const initial=start(id,day,[...inventory(unit)],unit?.district)
