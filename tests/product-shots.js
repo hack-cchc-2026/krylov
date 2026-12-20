@@ -1,13 +1,13 @@
 // Genera las miniaturas locales desde los mismos modelos y materiales del
 // recorrido. Ejecutar desde la raíz con node tests/product-shots.js.
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { readFileSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import sharp from 'sharp'
-import { listings as base } from '../market/catalog.js'
+import { planListings as base,planSizes } from '../market/catalog.js'
 import {expanded} from '../market/shops.js'
-const listings=[...base,...expanded.filter(i=>i.kind!=='extra')]
+const listings=process.argv.includes('--sizes')?planSizes:[...base,...expanded.filter(i=>i.kind!=='extra')]
 import { launchBrowser } from './browser.js'
 
 const width=180, height=160, paper='#f1efe7'
@@ -141,11 +141,14 @@ try {
       errors.push('Solicitud fuera del estudio local.')
       return route.abort()
     }
-    if(url.pathname==='/app.js')return route.fulfill({contentType:'text/javascript',body:''})
+    if(url.pathname==='/studio-test.html') {
+      const [imports]=readFileSync('public/index.html','utf8').match(/<script type="importmap">.*?<\/script>/)
+      return route.fulfill({contentType:'text/html',body:'<!doctype html>'+imports})
+    }
     return route.continue()
   })
   page.on('response',r=>{if(!r.ok())errors.push(r.status()+' '+r.url())})
-  await page.goto(origin+'/index.html')
+  await page.goto(origin+'/studio-test.html')
   await page.evaluate(studio,{width,height,paper})
   const cells=[]
   for(const item of listings){

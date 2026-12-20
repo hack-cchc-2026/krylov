@@ -1,6 +1,7 @@
 import { launchBrowser } from './browser.js'
 import { ikea, rosen } from './stores.js'
 import { sodimac } from './sodimac.js'
+import { validUnits } from '../market/shops.js'
 import { validSource } from '../market/feeds.js'
 import { locationOf } from './address.js'
 import { assisted, guestReceipt, guideGuest, guestStep } from './guest.js'
@@ -26,7 +27,7 @@ export function baskets(state) {
     if(purchased.has(sku)) continue
     const item=state.catalog.find(i=>i.sku===sku)
     check(item && validSource(item) && stores.has(item.supplier) && item.status==='listed' &&
-      [1,2].includes(qty) && subtotal===qty*item.price,'Revisa la ficha antes de continuar.')
+      validUnits(item,qty) && subtotal===qty*item.price,'Revisa la ficha antes de continuar.')
     if(!groups.has(item.supplier)) groups.set(item.supplier,[])
     groups.get(item.supplier).push({...item,qty,subtotal})
   }

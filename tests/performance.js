@@ -1,17 +1,18 @@
 // Mide presentaciones del visor comercial de Olivo, sin grabación ni tiempos
 // en reposo. Se cuentan los pases de pantalla completa, no las llamadas a RAF.
 import {launchBrowser} from './browser.js'
-import {mkdtempSync,mkdirSync,writeFileSync} from 'node:fs'
-import {tmpdir} from 'node:os'
+import {mkdirSync,writeFileSync,rmSync} from 'node:fs'
+import {showcase} from '../features/host/showcase.js'
+import {createHostServer} from '../features/host/server.js'
 import {join} from 'node:path'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 
-process.env.HABITA_DATA=mkdtempSync(join(tmpdir(),'habita-fps-'))
-process.env.PORT='0'
+delete process.env.HABITA_STAFF_PIN
 delete process.env.HABITA_ENSAYO
-delete process.env.OPENAI_API_KEY
-const {server}=await import('../server.js')
+const options=await showcase()
+const server=await createHostServer(options)
+server.listen(0,'127.0.0.1')
 if (!server.listening) await new Promise(resolve=>server.once('listening',resolve))
 const root='http://127.0.0.1:'+server.address().port
 const folder=process.env.EVIDENCE || 'evidence/fluidez'
@@ -55,12 +56,16 @@ try{
     await wait(1100)
     await shot(key)
   }
-  const data=root+'/api/FPS36001'
-  const state=await (await fetch(data)).json()
-  const response=await fetch(data,{method:'POST',headers:{'Content-Type':'application/json',Origin:root},
-    body:JSON.stringify({type:'configure',version:state.version,patch:{district:'Ñuñoa'}})})
-  assert.equal(response.status,200)
-  await page.goto(root+'/?s=FPS36001')
+  // Entrar por la portada para obtener la cookie de la sala y configurar Olivo.
+  const pilot=options.cover.pilot
+  assert.equal((await page.request.get(root)).status(),200)
+  const data=root+'/api/'+pilot
+  const state=await (await page.request.get(data)).json()
+  assert.equal(state.id,pilot)
+  const response=await page.request.post(data,{headers:{Origin:root},
+    data:{type:'configure',version:state.version,patch:{district:'Ñuñoa'}}})
+  assert.equal(response.status(),200)
+  await page.goto(root+'/?s='+pilot+'&vista=planta')
   await page.locator('.quote').waitFor()
   await wait(2100)
   const canvas=page.locator('#stage canvas')
@@ -96,4 +101,5 @@ try{
   await browser.close()
   server.closeAllConnections()
   server.close()
+  rmSync(options.dataDir,{recursive:true,force:true})
 }

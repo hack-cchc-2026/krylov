@@ -1,0 +1,46 @@
+[
+  {
+    "kind": "bed",
+    "name": "Cama Europea Pratta Base Wave 1,5 plazas",
+    "supplier": "Rosen Chile",
+    "sku": "16023607",
+    "url": "https://www.rosen.cl/cama-europea-pratta-base-wave-1-5-plazas-105-x-190-cm.html",
+    "image": "https://www.rosen.cl/media/catalog/product/1/6/16023607-1.jpg",
+    "price": 199990,
+    "priceValidUntil": "2027-12-19",
+    "width": 105, "depth": 190, "height": 56,
+    "variant": 2,
+    "styles": ["natural", "olive", "clay"],
+    "finish": "Base completa de madera y colchón Pratta",
+    "checkedAt": "2026-12-19T23:44:00.000Z"
+  },
+  {
+    "kind": "bed",
+    "name": "Cama Europea Wave 1 plaza",
+    "supplier": "Rosen Chile",
+    "sku": "16023442",
+    "url": "https://www.rosen.cl/cama-europea-wave-1-plaza-90-x-190cm.html",
+    "image": "https://www.rosen.cl/media/catalog/product/1/6/16023442-1.jpg",
+    "price": 159990,
+    "priceValidUntil": "2027-12-19",
+    "width": 90, "depth": 190, "height": 56,
+    "variant": 2,
+    "styles": ["natural", "olive", "clay"],
+    "finish": "Base completa de madera y colchón Wave",
+    "checkedAt": "2026-12-19T23:44:00.000Z"
+  },
+  {
+    "kind": "dining",
+    "name": "Mesa de comedor VOXLÖV",
+    "supplier": "IKEA Chile",
+    "sku": "404.343.22",
+    "url": "https://www.ikea.com/cl/es/p/voxloev-mesa-de-comedor-bambu-claro-40434322/",
+    "image": "https://www.ikea.com/cl/es/images/products/voxloev-mesa-de-comedor-bambu-claro__0997396_pe822660_s5.jpg?f=u",
+    "price": 299990,
+    "width": 180, "depth": 90, "height": 75, "seats": 6,
+    "variant": 0,
+    "styles": ["natural"],
+    "finish": "Rectangular de bambú claro, 4 a 6 puestos",
+    "checkedAt": "2026-12-19T23:47:00.000Z"
+  }
+]

@@ -90,7 +90,41 @@ export function daylightControls(scene,app,toast,requested) {
     if(active)scene.solar(null)
     active=false
     day=chosen=null
+    delete box.dataset.lighting
     close()
+  }
+  function setLighting(mode,minute) {
+    if (mode==='studio') {
+      studio()
+      return 'Luz de estudio.'
+    }
+    close()
+    if (mode==='sunset' || mode==='time') {
+      if (!site) return 'Indica la ubicación y el norte del plano para simular la hora solar.'
+      const date=day?.date ?? localTime(site.zone).date
+      const solar=day ?? solarDay(site,date)
+      if (mode==='sunset' && solar.set==null) return 'No hay puesta de sol en la fecha elegida.'
+      // Conservar la luz rasante justo antes de que el sol cruce el horizonte.
+      const at=mode==='sunset'?Math.max(0,solar.set-15):solar.atClock(minute)
+      active=true
+      showDay(date,0,solar.stamp(at))
+      if (mode==='time' && solar.local(at).minutes!==minute)
+        return 'Esa hora no existe por el cambio de horario. Se muestra '+lastTime+'.'
+      return (mode==='sunset'?'Atardecer':'Luz natural')+' · '+lastTime+'.'
+    }
+    const night=mode==='night'
+    active=true
+    if (site) {
+      showDay(day?.date ?? localTime(site.zone).date,(night?23:13)*60)
+    } else {
+      // Sin orientación registrada se simula una luz de referencia. No se
+      // asigna una ubicación de ejemplo a la unidad de la inmobiliaria.
+      scene.solar({x:0,y:night?-1:1,z:0,altitude:night?-90:90})
+      lastTime=night?'Noche':'Día'
+    }
+    box.dataset.lighting=mode
+    button()
+    return (night?'Noche':'Día')+(site?' en el visor.':' de referencia.')
   }
   function light(index) {
     const minute=Math.min(day.length-1,Math.max(0,Math.round(index)))
@@ -111,6 +145,7 @@ export function daylightControls(scene,app,toast,requested) {
     slider.setAttribute('aria-valuetext',time)
     get('.sun-angle').textContent=pos.altitude<=0?'Bajo el horizonte':angle(pos.azimuth)+' · '+Math.round(pos.altitude)+'° de altura'
     const marker=get('.sun-marker'),symbol=pos.altitude<=0?'night':'day'
+    box.dataset.lighting=symbol
     if(marker.dataset.symbol!==symbol) {
       marker.dataset.symbol=symbol
       marker.innerHTML=symbol==='night'?icon('clock'):sun
@@ -223,7 +258,7 @@ export function daylightControls(scene,app,toast,requested) {
   }
   document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
   return {
-    close, toggle:()=>box.hidden?open():close(true),
+    close, setLighting, toggle:()=>box.hidden?open():close(true),
     get visible(){return !box.hidden},
     update(next) {
       const initial=!state

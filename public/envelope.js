@@ -1,32 +1,41 @@
 import * as T from 'three'
 
-// Mapas residentes antes del primer cuadro. La fachada y la planta comparten
-// la misma carpintería y el revestimiento se vuelve a usar en las tapas.
-const loader = typeof document === 'undefined' ? null : new T.TextureLoader()
+// El mismo objeto de textura acompaña al material desde la construcción de
+// la geometría hasta el último cuadro. El visor espera la imagen antes de dibujar.
+const loader = typeof document === 'undefined' ? null : new T.ImageLoader()
 const fallback = {
   plaster: [238,234,224], wood: [181,145,109], 'wood-rough': [120,120,120],
   oak: [161,126,87], andes: [176,191,205], natural: [168,137,114],
 }
-function flatMap(key) {
-  // El navegador puede seguir mostrando materiales a escala si falla un mapa.
+export const maps = {}
+const pending = new Map()
+async function load(key) {
   const color = fallback[key] || [128,128,255]
-  const map = new T.DataTexture(new Uint8Array([...color,255]),1,1)
-  map.needsUpdate = true
-  return map
-}
-const files = [
-  'plaster', 'plaster-normal', 'wood', 'wood-normal', 'wood-rough',
-  'oak', 'oak-normal', 'andes', 'natural',
-]
-const surfaces = await Promise.all(files.map(async key => {
-  const path = key === 'natural' ? '/atelier/' : '/finishes/'
-  const texture = loader ? await loader.loadAsync(path + key + '.webp').catch(() => flatMap(key)) : flatMap(key)
+  const texture = loader ? new T.Texture() : new T.DataTexture(new Uint8Array([...color,255]),1,1)
   if (!key.includes('-')) texture.colorSpace = T.SRGBColorSpace
   if (key !== 'natural') texture.wrapS = texture.wrapT = T.RepeatWrapping
   texture.anisotropy = key === 'andes' ? 2 : 8
-  return [key, texture]
-}))
-export const maps = Object.fromEntries(surfaces)
+  maps[key] = texture
+  if (loader) {
+    const path = key === 'natural' ? '/atelier/' : '/finishes/'
+    try {
+      texture.image = await loader.loadAsync(path + key + '.webp')
+    } catch {
+      // Un archivo ausente conserva el color de respaldo y la escala del resto.
+      const pixel = Object.assign(document.createElement('canvas'), {width:1,height:1})
+      const context = pixel.getContext('2d')
+      context.fillStyle = 'rgb('+color.join(',')+')'
+      context.fillRect(0,0,1,1)
+      texture.image = pixel
+    }
+  }
+  texture.needsUpdate = true
+  return texture
+}
+export function loadMap(key) {
+  if (!pending.has(key)) pending.set(key,load(key))
+  return pending.get(key)
+}
 
 // El mismo lienzo de la referencia Natural. Localizamos el interior del marco
 // en las coordenadas originales de 1536 × 1024 y compensamos la perspectiva.

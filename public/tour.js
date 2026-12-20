@@ -66,6 +66,18 @@ export function interiorPath(start,end) {
   return new CatmullRomCurve3(back ? points.reverse() : points)
 }
 
+// Proyectar el ojo sobre los ejes locales de la pieza, también cuando una
+// referencia de foto ha girado una fracción de vuelta.
+export function clearOfFurniture(x,z,pieces,gap) {
+  for (const {place,item} of pieces) {
+    if (item.kind==='rug') continue
+    const dx=x-place.x,dz=z-place.z,angle=(place.angle || 0)*Math.PI/180
+    const c=Math.cos(angle),s=Math.sin(angle)
+    if (Math.abs(dx*c-dz*s)<item.width/200+gap && Math.abs(dx*s+dz*c)<item.depth/200+gap) return false
+  }
+  return true
+}
+
 // El pasillo del dormitorio se estrecha junto a la cama. Se comprueba la
 // posición real de cada variante del catálogo, incluida la zona de trabajo.
 export function canVisit(x,z,pieces) {
@@ -78,11 +90,5 @@ export function canVisit(x,z,pieces) {
     } else if(x> -1.21 || z<-.223)return false
   }
   if (Math.hypot(x-3.343,z+.432)<.395) return false
-  for (const p of pieces) {
-    const { x:cx, z:cz, angle } = p.place
-    const w = (Math.abs(angle) === 90 ? p.item.depth : p.item.width) * 0.005
-    const d = (Math.abs(angle) === 90 ? p.item.width : p.item.depth) * 0.005
-    if (p.item.kind !== 'rug' && Math.abs(cx-x)<w+.114 && Math.abs(cz-z)<d+.114) return false
-  }
-  return true
+  return clearOfFurniture(x,z,pieces,.114)
 }

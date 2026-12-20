@@ -1,39 +1,77 @@
-// El plano nunca sale del navegador. Se vuelve a codificar para quitar metadatos
-// y se acepta únicamente contenido de imagen rasterizada.
-function fileStore(id,write) {
+// Las claves antiguas se consultan únicamente para recuperar adjuntos locales.
+function legacyFile(id) {
   return new Promise((resolve,reject)=>{
-    const error=()=>reject(new Error('No se pudo acceder al plano en este navegador.'))
     const request=indexedDB.open('habita-plans',1)
     request.onupgradeneeded=()=>request.result.createObjectStore('plans')
-    request.onerror=error
-    request.onblocked=error
+    request.onerror=request.onblocked=()=>reject(new Error('No se pudo leer la biblioteca anterior.'))
     request.onsuccess=()=>{
       const db=request.result
-      const tx=db.transaction('plans',write?'readwrite':'readonly')
-      const table=tx.objectStore('plans')
-      const job=write?write(table):table.get(id)
-      tx.oncomplete=()=>{db.close();resolve(job.result)}
-      tx.onabort=()=>{db.close();error()}
+      const table=db.transaction('plans').objectStore('plans')
+      const job=id===undefined?table.getAllKeys():table.get(id)
+      job.onsuccess=()=>resolve(job.result)
+      job.onerror=()=>reject(job.error)
+      db.close()
     }
   })
 }
 
-export const readPlan=id=>fileStore(id)
-export async function hasPlan(id) {
-  try {return !!(await fileStore(id))} catch {return false}
+export function filePath(id,kind) {
+  if(!/^[A-Z0-9]{8}$/.test(id))throw new Error('La unidad no está guardada.')
+  return '/api/units/'+id+'/'+kind
+}
+export async function readImage(id,kind) {
+  const response=await fetch(filePath(id,kind),{cache:'no-store'})
+  if(!response.ok)throw new Error('No se pudo recuperar la imagen del proyecto.')
+  return response.status===204?null:response.blob()
+}
+export const readPlan=id=>readImage(id,'plan')
+
+export async function saveFile(id,kind,image,original,migrate=false) {
+  const body=new FormData()
+  if(image)body.set(kind,image)
+  if(original)body.set(kind+'-original',original)
+  const response=await fetch(filePath(id,kind),{
+    method:image?'POST':'DELETE',body:image?body:null,
+    headers:migrate?{'If-None-Match':'*'}:{}
+  })
+  if(!response.ok)throw new Error((await response.json().catch(()=>null))?.error || 'No se pudo guardar el archivo del proyecto.')
 }
 
-export async function preparePlan(file) {
+// La migración solo vincula identificadores que existen en esta biblioteca.
+// El servidor protege también los adjuntos reemplazados o retirados.
+export async function recoverImages({units,archived={}},groupKey) {
+  const keys=await legacyFile().catch(()=>[])
+  const ids=new Map(units.map(u=>[u.id,u]))
+  const tour=document.documentElement.dataset.tour || ''
+  let failures=0
+  for(const key of keys) {
+    try {
+      if(typeof key==='string' && ids.has(key) && !archived[key]?.plan) {
+        const image=await legacyFile(key)
+        if(image)await saveFile(key,'plan',image,null,true)
+      } else if(Array.isArray(key) && key[0]==='cover' && key[1]===tour) {
+        const entry=await legacyFile(key)
+        const id=entry?.ids?.find(id=>ids.has(id) && groupKey(ids.get(id))===key[2]+'/'+key[3])
+        if(id && !archived[id]?.cover)await saveFile(id,'cover',entry.image,null,true)
+      }
+    } catch {failures++}
+  }
+  return failures
+}
+
+// Validar el formato y volver a codificar sin metadatos antes de guardar.
+export const preparePlan=file=>prepareImage(file)
+export async function prepareImage(file,{maxSide=3200,quality=.95}={}) {
   if (!file || file.size>8*1024*1024) throw new Error('Elige una imagen de hasta 8 MB.')
   const bytes=new Uint8Array(await file.slice(0,12).arrayBuffer())
   const magic=Array.from(bytes,b=>b.toString(16).padStart(2,'0')).join('')
-  if (!/^(?:89504e470d0a1a0a|ffd8ff|52494646.{8}57454250)/.test(magic)) throw new Error('El plano debe ser un PNG, JPG o WebP.')
+  if (!/^(?:89504e470d0a1a0a|ffd8ff|52494646.{8}57454250)/.test(magic)) throw new Error('Elige una imagen PNG, JPG o WebP.')
   let bitmap
   try {
     bitmap=await createImageBitmap(file)
     const {width,height}=bitmap
     if (width*height>30_000_000 || !width || !height) throw new Error()
-    const scale=Math.min(1,3200/Math.max(width,height))
+    const scale=Math.min(1,maxSide/Math.max(width,height))
     const canvas=document.createElement('canvas')
     canvas.width=Math.round(width*scale)
     canvas.height=Math.round(height*scale)
@@ -41,21 +79,14 @@ export async function preparePlan(file) {
     context.fillStyle='#fff'
     context.fillRect(0,0,canvas.width,canvas.height)
     context.drawImage(bitmap,0,0,canvas.width,canvas.height)
-    return await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error()),'image/webp',0.95))
+    return await new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(new Error()),'image/webp',quality))
   } catch {
-    throw new Error('No se pudo leer el plano. Prueba una imagen de hasta 30 megapíxeles.')
+    throw new Error('No se pudo leer la imagen. Prueba con una de hasta 30 megapíxeles.')
   } finally {bitmap?.close()}
 }
 
-export async function saveImage(ids,image) {
-  if(!ids.length || ids.some(id=>!/^[A-Z0-9]{8}$/.test(id))) throw new Error('La unidad no está guardada.')
-  await fileStore(ids[0],store=>ids.map(id=>store.put(image,id)).at(-1))
-}
-
 export async function savePlan(id,file) {
-  if (!/^[A-Z0-9]{8}$/.test(id)) throw new Error('La unidad no está guardada.')
-  const image=file?await preparePlan(file):null
-  await fileStore(id,store=>image?store.put(image,id):store.delete(id))
+  return saveFile(id,'plan',file?await preparePlan(file):null,file)
 }
 
 export function viewPlan(blob,caption='Plano adjunto') {
@@ -86,10 +117,10 @@ export function viewPlan(blob,caption='Plano adjunto') {
 }
 
 export async function openPlan(id,geometry) {
-  const image=await fileStore(id).catch(()=>null)
+  const image=await readPlan(id).catch(()=>null)
   if(image) {viewPlan(image);return true}
   if(!geometry)return false
-  // Otro navegador recibe solo los ejes y espesores del trazado compartido.
+  // Si falta el adjunto, conservar los ejes y espesores del trazado.
   const {width,depth,walls}=geometry
   const canvas=document.createElement('canvas')
   const scale=1600/Math.max(width,depth)

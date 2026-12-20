@@ -1,114 +1,163 @@
-/* El mismo editor sirve para el alta, la revisión del lote y el visor. */
+@import url('./solar-map.css');
+
+/* El alta, la revisión y el visor comparten el mismo control y diálogo. */
 .site-trigger {
   display:flex;align-items:center;gap:8px;font:610 13px/1.35 var(--font);
-  padding:0;min-height:36px;color:var(--ink);margin-top:7px;
+  padding:0;min-height:40px;color:var(--ink);margin-top:7px;
 }
-.site-trigger small {font:475 12px/1.4 var(--font);color:var(--muted)}
+.site-trigger small {font:500 12px/1.4 var(--font);color:var(--muted)}
+.site-trigger svg:first-child,.solar-title svg {color:var(--copper)}
 .site-trigger svg:last-child {width:14px}
 .site-trigger:hover {color:var(--copper)}
-.review .site-trigger {margin:10px 0 0}
+.review .site-trigger {margin:8px 0}
+.project-model .site-trigger {margin:0 0 9px;justify-content:flex-start;gap:7px}
+.project-model .site-trigger small {margin-left:auto}
+.project-model .site-trigger svg:last-child {flex-shrink:0}
 .unit-dialog .site-repeat,.unit-dialog .site-repeat+.repeat {margin-top:8px;line-height:1.4;font-size:13px}
-.site-editor {
-  --ink:#133b32;--muted:#53675f;--line:#153f372a;--copper:#9f4326;
-  box-sizing:border-box;width:min(680px,96vw);max-width:96vw;max-height:94dvh;
-  margin:auto;border:none;border-radius:16px;padding:clamp(18px,3.2vw,32px);
-  background:#fbfaf5;color:var(--ink);box-shadow:0 24px 90px #1b302938;
-  font:480 14px/1.45 var(--font);overscroll-behavior:contain;
+@media(max-width:1020px){
+  .project-model .site-trigger {grid-row:4;grid-column:1/-1;margin:0;border-top:1px solid var(--line);padding-top:6px}
 }
-.site-editor::backdrop {background:#102b254d;backdrop-filter:blur(4px)}
+@media(max-width:380px){.site-trigger {font-size:12px;gap:5px}.site-trigger small {font-size:11px}}
+body:has(.site-editor[open]) {overflow:hidden}
+.site-editor {
+  --ink:#143c33;--muted:#54685f;--line:#183c322d;--copper:#a84422;
+  box-sizing:border-box;width:min(840px,96vw);max-width:96vw;max-height:95dvh;
+  margin:auto;border:none;border-radius:20px;padding:clamp(20px,3vw,32px);
+  background:#fbfaf5;color:var(--ink);box-shadow:0 28px 96px #1b302938;
+  font:480 14px/1.42 var(--font);overscroll-behavior:contain;
+}
+.site-editor::backdrop {background:#0d251f6e;backdrop-filter:blur(6px)}
 .site-editor [hidden] {display:none!important}
-.site-editor * {min-width:0;box-sizing:border-box}
-.site-editor :is(p,figure,h2) {margin:0}
+.site-editor * {box-sizing:border-box;min-width:0}
+.site-editor :is(p,figure,h2,ol) {margin:0}
 .site-editor form {display:block;padding:0;margin:0;overflow:visible}
-.site-editor .site-heading,.site-footer,.site-tools,.site-angles {display:flex;justify-content:space-between;align-items:center;gap:12px}
-.site-editor .site-heading {align-items:flex-start}
-.site-editor .site-heading h2 {font:550 clamp(25px,4vw,32px)/1.1 var(--font);letter-spacing:-.04em;margin-bottom:6px}
-.site-editor p,.site-editor figcaption,.site-editor .site-status {font:480 13px/1.4 var(--font);color:var(--muted)}
+.site-editor .site-heading,.site-editor .site-footer,.solar-title,.solar-orient-head,.solar-board figcaption,
+.solar-check-head,.solar-moment figcaption,.solar-example,.solar-scope {
+  display:flex;justify-content:space-between;align-items:center;gap:12px
+}
+.solar-title {justify-content:flex-start;font:630 15px/1.3 var(--font);gap:8px}
+.solar-title span {padding-left:12px;margin-left:4px;border-left:1px solid var(--line);color:var(--muted);font-size:13px;font-weight:500}
+.site-editor h2 {font:570 clamp(26px,3.3vw,37px)/1.09 var(--font);letter-spacing:-.046em;margin:21px 0 18px;outline:0}
+.site-editor p,.site-editor figcaption {font:480 13px/1.42 var(--font);color:var(--muted);text-wrap:pretty}
 .site-editor button {
-  display:inline-flex;align-items:center;justify-content:center;
-  gap:6px;min-height:36px;text-align:center;background:transparent;
-  border-radius:6px;border:none;padding:0;font:595 13px/1.3 var(--font);color:inherit;cursor:pointer
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:35px;text-align:center;
+  background:transparent;border-radius:8px;border:none;padding:0;font:595 13px/1.3 var(--font);color:inherit;cursor:pointer
 }
 .site-editor button:hover {color:var(--copper)}
-.site-editor [data-close] {border-radius:50%;width:36px;flex:none;border:1px solid var(--line)}
-.site-columns {display:grid;grid-template-columns: .93fr 1.07fr;gap:clamp(16px,3vw,34px);align-items:center;margin:24px 0}
-.site-editor figure {
-  border-radius:10px;padding:12px;
-  background-color:#f0efe6;background-image:linear-gradient(#14392c08 1px,transparent 1px),linear-gradient(90deg,#14392c08 1px,transparent 1px);
-  background-size:18px 18px;display:grid;justify-items:center;gap:9px;
+.site-editor :is(button,summary,input,select):focus-visible {outline:2px solid var(--copper);outline-offset:2px}
+.site-editor button[data-close] {border-radius:50%;width:35px;flex:none;border:1px solid var(--line)}
+.site-editor :is(input,select) {
+  border-radius:9px;border:1px solid #123b3438;padding:0 10px;background:#fffefa;
+  color:var(--ink);height:42px;width:100%;font:515 14px/1.3 var(--font);font-variant-numeric:tabular-nums
 }
-.site-editor figcaption {font-size:12px}
-.site-editor .site-compass {display:block;width:100%;height:auto;cursor:crosshair;touch-action:none;user-select:none;pointer-events:auto}
-.site-editor .site-compass:active {cursor:grabbing}
-.site-editor .site-compass text {font:660 14px var(--font)}
-.site-fields label {display:block;color:var(--ink);margin:0 0 6px;font:620 14px/1.4 var(--font)}
-.site-editor input {
-  border-radius:6px;border:1px solid #123b343d;padding-inline:10px;background:#fffefa;
-  color:var(--ink);height:43px;width:100%;font:510 15px/1.3 var(--font);font-variant-numeric:tabular-nums;
+.site-editor .solar-progress {list-style:none;display:flex;gap:10px;margin-top:19px;padding:0}
+.solar-progress li {flex:1;display:flex;align-items:center;gap:7px;font-weight:570;font-size:13px;color:var(--muted);padding:0 0 10px;border-bottom:3px solid #e1e3d9}
+.solar-progress li.solar-done {border-color:var(--ink);color:var(--ink)}
+.solar-progress li[aria-current] {color:var(--copper);border-color:var(--copper)}
+.solar-progress li span {display:grid;place-items:center;width:21px;height:21px;border:1px solid var(--line);border-radius:50%;font-size:12px}
+.solar-progress li.solar-done span {background:var(--ink);color:white;border-color:transparent}
+.solar-progress li[aria-current] span {background:var(--copper)}
+.solar-progress li svg {width:13px;height:13px}
+.site-editor .solar-orient-head {margin:-5px 0 10px;color:var(--muted)}
+.site-editor .solar-orient-head [data-location] {min-height:25px;font-size:12px;margin-left:auto}
+.solar-orient-head [data-location] svg {width:15px}
+.solar-scope,.solar-example {font:570 13px var(--font);gap:10px;justify-content:flex-start;white-space:nowrap}
+.solar-scope select,.solar-example select {height:38px;max-width:285px;text-overflow:ellipsis}
+.solar-orient {display:grid;grid-template-columns:1fr 1.07fr;align-items:center;gap:clamp(18px,2.4vw,35px)}
+.solar-board {
+  border-radius:15px;padding:10px 14px 7px;
+  background-color:#f0f0e8;background-image:linear-gradient(#153c3008 1px,transparent 1px),linear-gradient(90deg,#153c3008 1px,transparent 1px);
+  background-size:20px 20px;display:grid;justify-items:center
 }
-.site-editor input:focus {outline:2px solid #214c403d;outline-offset:1px;border-color:#17493e}
-.site-editor input[aria-invalid] {border-color:var(--copper)}
-.site-tools {gap:5px;flex-wrap:wrap}
-.site-tools button {gap:4px;font-size:12px}
-.site-tools button[data-locate] {text-decoration:underline;text-underline-offset:3px}
-.site-tools button svg {width:15px}
-.site-lookup {display:grid;grid-template-columns:1fr 68px 42px;gap:6px;margin:4px 0 6px}
-.site-lookup button {background-color:#e8eee6}
-.site-editor .site-status {font-size:12px;margin-bottom:5px}
-.site-map {position:relative;background:#e4e2d7;border-radius:6px;overflow:hidden;margin-bottom:6px}
-.site-map:empty {display:none}
-.site-map>svg {display:block;width:100%;fill:none;stroke-linejoin:round;stroke-linecap:round}
-.site-map text {font:640 22px var(--font);text-anchor:middle;fill:#335449;stroke:#eeeadd;stroke-width:4px;paint-order:stroke}
-.site-map a {position:absolute;right:0;bottom:0;color:#254333;background:#fffefae0;font:520 10px/1.3 var(--font);padding:2px 5px}
-.site-orient {border-top:1px solid var(--line);padding-top:16px;margin-top:10px}
-.site-angles {margin:11px 0 0;gap:9px}
-.site-angles [role=group] {border:1px solid var(--line);background:white;border-radius:7px;padding:3px;display:flex;flex:1;justify-content:space-between}
-.site-angles button {flex:1}
-.site-angles button:hover {background:#f3f4ed}
-.site-angles button[aria-pressed=true] {background:var(--ink);color:white}
-.site-angles button span {display:flex}
-.site-value {display:block;position:relative;flex:0 0 82px}
-.site-value input {height:44px;padding:0 21px 0 6px;text-align:right;font-size:14px}
-.site-value>span {position:absolute;right:9px;top:10px;font-size:17px;color:var(--muted)}
-.site-editor output {display:block;margin-top:6px;color:var(--copper);font-size:12px;min-height:18px;font-weight:620}
-.site-footer {border-top:1px solid var(--line);padding-top:18px;gap:18px}
-.site-footer p {max-width:40ch;font-size:12px}
-.site-footer button[data-remove] {min-height:28px;color:var(--copper)}
-.site-footer button[type=submit] {flex:none;gap:14px;min-height:45px;padding:0 19px;font-size:14px;border-radius:99px;color:white;background:var(--ink)}
-.site-footer button[type=submit]:hover {background:#215546}
+.solar-board [data-graphic] {touch-action:none;cursor:crosshair;user-select:none;width:min(100%,38dvh,310px)}
+.solar-board [data-graphic]:active {cursor:grabbing}
+.solar-board .site-compass {width:100%;height:auto;display:block;pointer-events:none}
+.site-compass image {mix-blend-mode:multiply}
+.solar-board figcaption {width:100%;min-height:31px;font-size:12px;justify-content:space-evenly}
+.site-editor :is([data-original],[data-zoom-sheet]) {min-height:31px;font-size:12px;text-decoration:underline;text-underline-offset:3px;flex:none}
+.solar-switch {display:grid;grid-template-columns:.8fr 1.2fr;background:#e9eae2;gap:3px;padding:4px;border-radius:11px}
+.solar-switch button[aria-pressed=true] {background:#fffefa;box-shadow:0 1px 5px #112e281a}
+.solar-switch button[aria-pressed=false] {color:var(--muted)}
+.solar-method p {margin:16px 0 12px;font-size:15px;line-height:1.4;color:var(--ink)}
+.solar-edges {display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.solar-edges button {flex-direction:column;min-height:64px;gap:3px;background:#fffefa;border:1px solid var(--line);font-size:12px}
+.solar-edges button span {display:flex;align-items:center}
+.solar-edges button svg {width:23px;height:23px}
+.solar-edges button[aria-pressed=true] {background:var(--ink);color:white}
+.solar-method label {display:grid;font:570 13px/1.3 var(--font);gap:6px;margin-top:14px}
+.solar-precise summary,.solar-affected summary {cursor:pointer;font-size:13px;font-weight:570;color:var(--ink);padding:10px 0 4px}
+.solar-precise label {margin-top:4px}
+.solar-method output {display:block;margin-top:13px;font:610 13px/1.32 var(--font);color:var(--copper)}
+.solar-method p.solar-mirror {margin:9px 0 0;color:var(--muted);font-size:12px}
+.solar-check-head {margin-bottom:13px}
+.solar-check-head strong {font-size:16px;overflow-wrap:anywhere}
+.solar-check-head label {display:flex;gap:10px;align-items:center;font-size:13px;white-space:nowrap}
+.solar-check-head input[type=date] {width:154px}
+.solar-example {margin:0 0 12px}
+.solar-comparison {display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.solar-moment {padding:16px 20px 13px;border-radius:14px;background:linear-gradient(135deg,#f8f1dc,#efeedd);text-align:center}
+.solar-moment[data-moment="1"] {background:linear-gradient(225deg,#f8e7d4,#f2ecdf)}
+.solar-moment[data-light=false] {background:#e0e6e5}
+.solar-moment figcaption {font-size:15px;color:var(--ink);font-weight:600}
+.solar-moment figcaption b {font-variant-numeric:tabular-nums;font-weight:550}
+.solar-moment svg {display:block;width:min(100%,28vh,240px);height:auto;margin:auto}
+.solar-moment strong,.solar-moment small {display:block;font-size:13px;line-height:1.4}
+.solar-moment small {color:var(--muted);font-size:12px}
+.site-editor .solar-caveat {margin-top:10px;font-size:12px}
+.site-editor .solar-affected p {max-height:56px;overflow:auto;overflow-wrap:anywhere}
+.site-editor .site-footer {border-top:1px solid var(--line);padding-top:16px;margin-top:18px;gap:12px}
+.site-footer button[data-remove] {font-size:12px;color:var(--copper);margin-right:auto}
+.site-footer [data-back] svg {transform:rotate(180deg)}
+.site-footer button[type=submit] {margin-left:auto;gap:12px;min-height:45px;padding:0 21px;font-size:14px;border-radius:99px;color:white;background:var(--ink)}
+.site-footer button[type=submit]:hover {background:#245a4e;color:white}
 .site-editor .site-error {font-size:13px;font-weight:590;margin-top:12px;color:var(--copper)}
-@media(max-width:599px){
-  .site-editor {max-height:96dvh}
-  .site-columns {grid-template-columns:1fr;gap:10px;margin:16px 0 12px}
-  .site-editor figure {padding:5px 0 8px;gap:4px}
-  .site-editor .site-compass {width:min(65vw,25vh,202px)}
-  .site-editor figcaption {font-size:11px}
-  .site-orient {margin-top:4px;padding-top:10px}
-  .site-tools button {font-size:11.5px}
-  .site-angles {margin-top:8px}
-  .site-editor input {font-size:16px}
-  .site-value {flex-basis:86px}
-  .site-footer {display:grid;grid-template-columns:1fr;gap:12px;padding-top:10px}
-  .site-footer button[type=submit] {justify-self:stretch}
-  .site-footer p {max-width:none}
+@media(max-width:650px){
+  .site-editor {padding:16px;max-height:96dvh;border-radius:15px}
+  .solar-title {font-size:13px;gap:5px}.solar-title span {padding-left:7px;font-size:12px}
+  .site-editor .solar-progress {gap:5px;margin-top:10px}
+  .solar-progress li {gap:4px;font-size:11px;letter-spacing:-.01em;padding-bottom:7px}
+  .solar-progress li span {width:16px;height:16px;font-size:10px;flex:none}
+  .site-editor h2 {font-size:26px;margin:16px 0}
+  .site-editor .solar-orient-head {flex-wrap:wrap;gap:4px;font-size:12px}
+  .solar-scope {flex:1}
+  .solar-scope+[data-location] {width:36px;height:36px}
+  .solar-scope+[data-location] span {display:none}
+  .solar-scope select,.solar-example select {flex:1;min-width:0}
+  .solar-orient {grid-template-columns:1fr;gap:12px}
+  .solar-board {padding:3px 8px}
+  .solar-board [data-graphic] {width:min(90%,25dvh,225px)}
+  .solar-orient:has([data-via-facade]:not([hidden])) [data-graphic] {width:min(90%,22dvh,205px)}
+  .solar-method p {font-size:13px;margin:10px 0}
+  .solar-method output {margin-top:7px}
+  .solar-method label {margin-top:10px}
+  .solar-method :is(button,summary) {font-size:12px}
+  .solar-method .solar-edges button {font-size:11px;min-height:51px}
+  .solar-edges button svg {width:19px;height:19px}
+  .site-editor .site-footer {flex-wrap:wrap;padding-top:12px;margin-top:12px;gap:6px}
+  .solar-board figcaption {gap:6px}
+  .site-footer button[data-remove] {margin-left:6px}
+  .site-footer button[data-remove] span {display:none}
+  .site-footer button[type=submit] {font-size:13px;gap:7px;padding:0 13px}
+  .solar-check-head label {display:grid;gap:3px;flex:none;font-size:11px}
+  .solar-check-head input[type=date] {width:134px;height:38px;padding:0 6px;font-size:13px}
+  .solar-check-head strong {font-size:14px}
+  .solar-check-head p {font-size:12px}
+  .solar-comparison {gap:6px}
+  .solar-moment {padding:11px 5px}
+  .solar-moment figcaption {gap:2px;justify-content:center;flex-wrap:wrap;font-size:12px}
+  .solar-moment figcaption b {flex-basis:100%}
+  .solar-moment strong,.solar-moment small {font-size:11px}
+  .solar-moment svg {margin-block:6px}
 }
-@media (max-height:640px) and (min-width:600px) {
-  .site-editor {padding:20px}
-  .site-columns {margin:10px 0}
-  .site-editor .site-compass {max-width:214px}
-  .site-footer {padding-top:10px}
+@media(max-height:680px) {
+  .site-editor {padding:13px 17px;max-height:98dvh}
+  .site-editor .solar-progress {margin-top:5px}
+  .site-editor h2 {font-size:24px;margin:12px 0}
+  .site-editor .site-footer {margin-top:10px;padding-top:9px}
+  .solar-board [data-graphic] {max-width:35vh}
+  .solar-comparison .solar-moment {padding-block:7px}
 }
-@media(max-width:599px) and (max-height:710px) {
-  .site-editor {padding:13px;max-height:98dvh}
-  .site-editor .site-heading h2 {font-size:22px;margin:0 0 2px}
-  .site-columns {margin:8px 0;gap:8px}
-  .site-editor figure {padding:4px;gap:3px}
-  .site-editor .site-compass {width:clamp(95px,20dvh,140px)}
-  .site-editor figcaption,.site-editor .site-status,.site-footer p {font-size:11px}
-  .site-editor p {line-height:1.25}
-  .site-fields label {font-size:13px;margin-bottom:4px}
-  .site-orient {padding-top:5px;margin-top:2px}
-  .site-editor output {margin-top:3px;min-height:0}
-  .site-footer {gap:7px;padding-top:6px}
-  .site-footer button[type=submit] {min-height:39px}
+@media(max-width:650px),(max-height:710px) {
+  .site-editor {scroll-padding-block-end:100px}
+  .site-editor .site-footer {position:sticky;bottom:-16px;z-index:1;background:#fbfaf5;padding-bottom:12px;margin-bottom:-12px}
 }

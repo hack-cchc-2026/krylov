@@ -1,129 +1,10 @@
-import { maps } from './envelope.js'
+import {floorShape, bounds, unique} from './floor-shape.js'
+export {floorShape}
+import { maps, loadMap } from './envelope.js'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
 
-// Cada tramo se expresa sobre un eje local. La distancia al eje siempre es
-// ortogonal, de modo que se conservan los espesores que devuelve el trazado.
-function segment(w) {
-  const alongZ = Math.abs(w.z1-w.z2)>Math.abs(w.x1-w.x2)
-  const [a,b,d] = alongZ ? [w.z1,w.z2,(w.x1+w.x2)/2] : [w.x1,w.x2,(w.z1+w.z2)/2]
-  const t = Number.isFinite(w.thickness) ? Math.min(.55,Math.max(.03,w.thickness)) : .12
-  return {a:Math.min(a,b), b:Math.max(a,b), d, t, alongZ}
-}
-
-function bounds({alongZ,a,b,d,t}) {
-  return alongZ ? [d-t/2,a,d+t/2,b] : [a,d-t/2,b,d+t/2]
-}
-
-// Un vano es el espacio libre entre dos tramos colineales consecutivos.
-// Sólo se cierra para encontrar el perímetro, nunca con un muro sólido.
-function openings(edges) {
-  const spans=[]
-  for(const edge of edges) {
-    const {d,t,b,alongZ}=edge
-    const right=edges.filter(e=>e!==edge && e.alongZ===alongZ &&
-      Math.abs(e.d-d)<Math.min(t,e.t)*.64 && e.a>b+.005 && e.a-b<6)
-      .sort((u,v)=>u.a-v.a)[0]
-    if(!right) continue
-    if(edges.some(e=>e.alongZ===alongZ && Math.abs(e.d-d)<t*.5 && e.a<=b && e.b>b+.01))continue
-    // Cuando los dos extremos giran en la misma dirección se trata de
-    // un entrante de la fachada. No atravesar el patio con un ventanal.
-    const turns=(u,key)=>edges.some(e=>e.alongZ!==alongZ &&
-      Math.abs(e[key]-d)<t*.62 && Math.abs(e.d-u)<e.t*.62)
-    if(['a','b'].some(key=>turns(b,key) && turns(right.a,key)))continue
-    spans.push({a:b,b:right.a,d:(d+right.d)/2,t:Math.min(t,right.t),alongZ})
-  }
-  return spans
-}
-const unique=values=>[...new Set(values.map(x=>Math.round(x*1e4)/1e4))].sort((a,b)=>a-b)
-function interval(points,val) {
-  let lo=0,hi=points.length
-  while(lo<hi) {
-    const m=(lo+hi)>>1
-    if(val<points[m])hi=m
-    else lo=m+1
-  }
-  return lo-1
-}
-
-// Descomposición exacta en franjas sobre los bordes de cada pared. Una
-// inundación desde el exterior elimina los entrantes en las plantas en L.
-// Cerrar pequeñas juntas en la máscara evita fugas sin modificar los muros.
-export function floorShape(plan) {
-  const edges=plan.walls.map(segment).filter(e=>e.b-e.a>.01)
-  const spans=openings(edges)
-  const boxes=edges.concat(spans).map(e=>{
-    const pad=e.t*.5
-    return bounds({...e,a:e.a-pad,b:e.b+pad})
-  })
-  const minX=Math.min(...boxes.map(b=>b[0])),maxX=Math.max(...boxes.map(b=>b[2]))
-  const minZ=Math.min(...boxes.map(b=>b[1])),maxZ=Math.max(...boxes.map(b=>b[3]))
-  const xs=unique([minX-.1,...boxes.flatMap(b=>[b[0],b[2]]),maxX+.1])
-  const zs=unique([minZ-.1,...boxes.flatMap(b=>[b[1],b[3]]),maxZ+.1])
-  const w=xs.length-1,h=zs.length-1
-  const cells=new Uint8Array(w*h)
-  const index=(s,t)=>interval(s,t+.00005)
-  for(const [x,z,X,Z] of boxes){
-    const a=index(xs,x),b=index(xs,X),end=index(zs,Z)
-    for(let j=index(zs,z);j<end;j++) cells.fill(1,w*j+a,w*j+b)
-  }
-  const queue=[0]
-  cells[0]=2
-  function visit(i){
-    if(cells[i]===0){cells[i]=2;queue.push(i)}
-  }
-  for(let k=0;k<queue.length;k++){
-    const i=queue[k]
-    if(i%w>0)visit(i-1)
-    if(i%w<w-1)visit(i+1)
-    visit(i-w)
-    visit(i+w)
-  }
-  const at=(x,z)=>{
-    const i=interval(xs,x),j=interval(zs,z)
-    return i<0 || j<0 || i>=w || j>=h ? -1 : j*w+i
-  }
-  let inner=0
-  for(let j=1;j<h-1;j++)for(let i=1;i<w-1;i++)
-    if(!cells[j*w+i])inner+=(xs[i+1]-xs[i])*(zs[j+1]-zs[j])
-  // Un perímetro abierto no permite inferir una silueta fiable.
-  const fallback=inner<plan.width*plan.depth*.31
-  const strips=[]
-  if(fallback) {
-    strips.push([Math.min(-plan.width/2,minX),Math.min(-plan.depth/2,minZ),
-      Math.max(plan.width/2,maxX),Math.max(plan.depth/2,maxZ)])
-  }else{
-    let prev=new Map()
-    for(let j=1;j<h-1;j++){
-      const next=new Map()
-      for(let i=1;i<w-1;){
-        if(cells[j*w+i]===2){i++;continue}
-        const a=i
-        while(i<w-1 && cells[j*w+i]!==2)i++
-        const key=a+','+i
-        const slab=prev.get(key)||[xs[a],zs[j],xs[i],zs[j+1]]
-        if(!prev.has(key))strips.push(slab)
-        slab[3]=zs[j+1]
-        next.set(key,slab)
-      }
-      prev=next
-    }
-  }
-  const contains=(x,z)=>{
-    if(fallback) {
-      const [a,b,c,d]=strips[0]
-      return x>=a && z>=b && x<=c && z<=d
-    }
-    const cell=at(x,z)
-    return cell>=0 && cells[cell]!==2
-  }
-  for(const edge of [...edges,...spans]) {
-    const {a,b,d,t,alongZ}=edge
-    const c=(a+b)/2
-    const test=sign=>alongZ?contains(d+sign*(t/2+.12),c):contains(c,d+sign*(t/2+.12))
-    edge.out=Number(test(-1))-Number(test(1))
-  }
-  return {edges,spans,strips,contains,fallback}
-}
+// La maqueta del editor solo utiliza los acabados del piso y los muros.
+export const structureMaps = ['plaster','plaster-normal','wood','wood-normal','wood-rough','oak'].map(loadMap)
 
 // Una malla por acabado y tramo. Los detalles de un perfil comparten el
 // mismo corte y no originan llamadas de dibujado por cada junta o bisel.
@@ -377,6 +258,7 @@ function surface(T,shape,mat,extent,height=null){
 }
 
 function sky(T) {
+  loadMap('andes')
   const dome=new T.SphereGeometry(34,128,56)
   const {position,uv}=dome.attributes
   for(let i=0;i<position.count;i++){
@@ -419,7 +301,7 @@ export function wallRise(T,edge,camera,interior,height) {
   return 1-(1-target)*T.MathUtils.smoothstep(y,height+.18,height+2.35)
 }
 
-export function buildArchitecture(T,plan) {
+export function buildArchitecture(T,plan,{preview=false}={}) {
   const shape=floorShape(plan)
   const height=plan.height || 2.55
   const group=new T.Group()
@@ -463,9 +345,13 @@ export function buildArchitecture(T,plan) {
   materials.mask=mask
   const floor=surface(T,shape,materials.boards,extent)
   const ceiling=surface(T,shape,materials.ceiling,extent,height)
-  const horizon=sky(T)
-  ceiling.visible=horizon.visible=false
-  group.add(floor,ceiling,horizon)
+  const horizon=preview ? null : sky(T)
+  ceiling.visible=false
+  group.add(floor,ceiling)
+  if(horizon){
+    horizon.visible=false
+    group.add(horizon)
+  }
   // El corte de maqueta retira la losa a la vista. Si hay ventanas la
   // losa todavía debe detener el sol directo en cada habitación.
   if(shape.spans.some(e=>e.out && e.b-e.a>1.1)){
@@ -516,8 +402,11 @@ export function buildArchitecture(T,plan) {
   for(const edge of shape.spans)if(edge.b-edge.a>.54)dress(edge,true)
   function update(camera,interior=false) {
     const {x,z}=camera.position
-    ceiling.visible=horizon.visible=Boolean(interior)
-    horizon.position.set(x,2.67,z)
+    ceiling.visible=Boolean(interior)
+    if(horizon){
+      horizon.visible=ceiling.visible
+      horizon.position.set(x,2.67,z)
+    }
     shadow.visible=!interior
     for(const {body,edge,opening} of layers){
       const {out}=edge
@@ -530,7 +419,8 @@ export function buildArchitecture(T,plan) {
   }
   function dispose(){
     group.traverse(m=>m.geometry?.dispose())
-    for(const m of [...Object.values(materials),horizon.material,shadow.material])m.dispose()
+    for(const m of [...Object.values(materials),shadow.material])m.dispose()
+    horizon?.material.dispose()
     halo.dispose()
     ao.dispose()
     group.removeFromParent()
@@ -538,25 +428,39 @@ export function buildArchitecture(T,plan) {
   return {group,update,dispose,contains:shape.contains}
 }
 
-// La reserva de cocina en layout.js asegura una luz de 1,52 m entre equipos.
-// Cuando sólo cabe la pareja compacta, queda libre el muro original.
-export function kitchenSite(placements) {
+// La cubierta es parte del inmueble. El estado guarda su centro en metros
+// y su orientación en grados, igual que las piezas del catálogo.
+export function kitchenSite(placements,counter) {
+  if(counter)return {...counter,angle:counter.angle*Math.PI/180}
+  // Compatibilidad con propuestas guardadas antes de definir el frente.
   const washer=placements?.find(p=>p.kind==='washer')
   const fridge=placements?.find(p=>p.kind==='fridge')
-  if(!washer || !fridge)return null
+  if(!washer || !fridge || washer.id || fridge.id)return null
   const dx=fridge.x-washer.x,dz=fridge.z-washer.z
   if(Math.abs(Math.hypot(dx,dz)-2.13)>.002)return null
   const angle=washer.angle===undefined?Math.atan2(-dz,dx):washer.angle*Math.PI/180
-  return {angle,x:washer.x+.94*Math.cos(angle),z:washer.z-.94*Math.sin(angle)}
+  return {angle,x:washer.x+.94*Math.cos(angle),z:washer.z-.94*Math.sin(angle),
+    width:3.04,depth:.76,legacy:true}
 }
 
-export function builtInKitchen(T,placements) {
+export function builtInKitchen(T,placements,counter,height=2.55) {
+  const root=new T.Group()
+  const site=kitchenSite(placements,counter)
+  if(!site)return root
+  const {x,z,angle,legacy}=site
+  root.rotation.y=angle
+  root.position.set(x,0,z)
+  // El módulo completo agrega una puerta bajo la superficie de trabajo.
+  // El compacto conserva lavaplatos, encimera, cajonera y muebles altos.
+  const extended=legacy || site.width>=2
+  const left=extended?-1.3:-.615
+  const width=.865-left,center=(left+.865)/2
   const kitchen=new T.Group()
-  const site=kitchenSite(placements)
-  if(!site)return kitchen
-  const {x,z,angle}=site
-  kitchen.rotation.y=angle
-  kitchen.position.set(x,0,z)
+  root.add(kitchen)
+  if(!legacy){
+    kitchen.scale.set(site.width/width,1,site.depth/.69)
+    kitchen.position.x=-center*kitchen.scale.x
+  }
   const lower=geometry(T,kitchen)
   let {box}=lower
   function finishMaterial(color,roughness,extra={}) {
@@ -565,7 +469,7 @@ export function builtInKitchen(T,placements) {
     return m
   }
   const oak=finishMaterial(0xeadfcf,.49,{
-    map:maps.oak,normalMap:maps['oak-normal'],normalScale:new T.Vector2(.24,.24)})
+    map:maps.oak,normalMap:maps['oak-normal'] ?? null,normalScale:new T.Vector2(.24,.24)})
   const lacquer=finishMaterial(0x889080,.36)
   const quartz=finishMaterial(0xfffafa,.37,{
     map:maps.plaster,normalMap:maps['plaster-normal'],normalScale:new T.Vector2(.10,.10)})
@@ -576,13 +480,51 @@ export function builtInKitchen(T,placements) {
   const induction=finishMaterial(0x232324,.16,{metalness:.26})
   const steel=finishMaterial(0xa7a29a,.33,{metalness:.45})
   const light=new T.MeshBasicMaterial({color:new T.Color(3.6,2.6,1.41),vertexColors:true})
+  // El retorno y la isla usan la misma carpintería sin repetir la pileta,
+  // la encimera ni los muebles altos. Se modelan en su huella real.
+  if(site.extension) {
+    const extra=site.extension
+    const dx=extra.x-x,dz=extra.z-z
+    const unit=new T.Group()
+    unit.name=extra.kind
+    unit.position.set(dx*Math.cos(angle)-dz*Math.sin(angle),0,dx*Math.sin(angle)+dz*Math.cos(angle))
+    unit.rotation.y=extra.angle*Math.PI/180-angle
+    root.add(unit)
+    const {box,finish}=geometry(T,unit)
+    const w=extra.width,d=extra.depth
+    box(quartz,0,.884,0,w,.044,d)
+    box(graphite,0,.053,0,w-.14,.106,d-.18)
+    box(graphite,0,.483,0,w-.066,.758,d-.146)
+    for(const side of [-1,1])box(oak,side*(w/2-.03),.483,0,.027,.758,d-.054)
+    box(oak,0,.483,-d/2+.061,w-.082,.758,.036,.74)
+    const ribs=Math.floor((w-.1)/.034)
+    for(let i=0;i<ribs;i++)box(oak,(i-(ribs-1)/2)*.034,.483,-d/2+.035,.024,.758,.018)
+    const count=Math.max(2,Math.round(w/.6)),panel=(w-.09)/count
+    for(let i=0;i<count;i++){
+      const u=(i-(count-1)/2)*panel
+      const blind=extra.kind==='return' && (Math.sin(unit.rotation.y)>0?i===count-1:i===0)
+      box(lacquer,u,.481,d/2-.057,panel-.006,.744,.036)
+      if(!blind){
+        box(brass,u,.807,d/2-.017,.195,.009,.009,1.18)
+        for(const s of [-1,1])box(brass,u+s*.084,.807,d/2-.029,.009,.009,.026)
+      }
+    }
+    finish()
+  }
   // Un quiebre oscuro bajo los cajones distingue el retranqueo del zócalo.
   box(graphite,.125,.052,-.023,1.48,.104,.488)
-  box(graphite,.125,.484,-.021,1.483,.759,.579)
-  box(oak,.125,.484,-.302,1.483,.759,.038,.72)
-  box(oak,.855,.43,-.01,.024,.86,.627)
-  box(oak,-.605,.43,-.01,.024,.86,.627)
-  box(oak,-1.288,.433,-.004,.024,.866,.653)
+  box(graphite,.125,.484,-.021,1.48,.759,.579)
+  box(oak,.125,.484,-.302,1.48,.759,.038,.72)
+  box(oak,.853,.43,-.01,.024,.86,.627)
+  box(oak,-.603,.43,-.01,.024,.86,.627)
+  if(extended)box(oak,-1.288,.433,-.004,.024,.866,.653)
+  if(extended && !legacy){
+    box(graphite,-.947,.052,-.023,.659,.104,.488)
+    box(graphite,-.947,.484,-.021,.659,.759,.579)
+    box(oak,-.947,.478,.291,.653,.729,.034,.88)
+    box(brass,-.947,.809,.327,.218,.009,.009,1.19)
+    for(const s of [-1,1])box(brass,-.947+s*.094,.809,.318,.009,.009,.022)
+  }
   for(const [x,w,start,end] of [[-.253,.684,.11,.845],[.119,.044,.11,.845],
     [.495,.697,.11,.425],[.495,.697,.425,.661],[.495,.697,.661,.845]]){
     const mid=(start+end)/2
@@ -596,11 +538,11 @@ export function builtInKitchen(T,placements) {
   }
   // Encimera de cuarzo con hueco pasante y cubeta bajo cubierta.
   const sx=-.251
-  for(const [a,b,c,d] of [[-1.3,sx-.266,-.342,.341],[sx+.266,.865,-.342,.341],
+  for(const [a,b,c,d] of [[left,sx-.266,-.342,.341],[sx+.266,.865,-.342,.341],
     [sx-.266,sx+.266,-.342,-.146],[sx-.266,sx+.266,.224,.341]]){
     box(quartz,(a+b)/2,.884,(c+d)/2,b-a,.044,d-c)
   }
-  box(quartz,-.2175,.884,.342,2.165,.044,.004)
+  box(quartz,center,.884,.342,width,.044,.004)
   box(steel,sx,.687,.039,.546,.012,.382,.43)
   for(const s of [-1,1]){
     box(steel,sx+s*.272,.776,.039,.012,.171,.382,.62)
@@ -641,8 +583,8 @@ export function builtInKitchen(T,placements) {
   // al frente de la encimera o desciende al interior.
   // El perfil queda bajo el mueble y se orienta con el módulo real.
   RectAreaLightUniformsLib.init()
-  const strip=new T.RectAreaLight(0xffcf95,21,2.13,.045)
-  strip.position.set(-.2175,1.56,-.045)
+  const strip=new T.RectAreaLight(0xffcf95,21,width-.035,.045)
+  strip.position.set(center,1.56,-.045)
   strip.rotation.x=-1.27
   kitchen.add(strip)
   const top=new T.Group()
@@ -651,9 +593,10 @@ export function builtInKitchen(T,placements) {
   const {quad}=upper
   box=upper.box
   // Palmetas verticales: una variación de esmalte por pieza y luz rasante.
-  box(grout,-.2175,1.258,-.331,2.165,.715,.028)
-  for(let i=0;i<29;i++){
-    const w=2.165/29,x=-1.3+(i+.5)*w
+  box(grout,center,1.258,-.331,width,.715,.028)
+  const tiles=Math.round(width/.075)
+  for(let i=0;i<tiles;i++){
+    const w=width/tiles,x=left+(i+.5)*w
     const gloss=1+.099*Math.sin(7.46*i)+.065*Math.cos(3.87*i)
     for(let j=0;j<2;j++){
       const y=.909+.346*j
@@ -663,33 +606,37 @@ export function builtInKitchen(T,placements) {
         [0,0,1,0,1,1,0,1],[base,base,top,top])
     }
   }
-  box(quartz,-1.159,1.175,-.304,.127,.083,.017,.98)
+  box(quartz,left+.141,1.175,-.304,.127,.083,.017,.98)
   for(const dx of [-.028,.028]){
-    box(tile,-1.159+dx,1.175,-.293,.048,.068,.009,.74)
-    for(const offset of [-.016,0,.016])box(graphite,-1.159+dx+offset,1.175,-.288,.004,.005,.001)
+    box(tile,left+.141+dx,1.175,-.293,.048,.068,.009,.74)
+    for(const offset of [-.016,0,.016])box(graphite,left+.141+dx+offset,1.175,-.288,.004,.005,.001)
   }
-  box(oak,-.2175,2.011,-.152,2.165,.839,.386,.71)
-  box(graphite,-.2175,2.011,.044,2.14,.819,.012)
-  for(let i=0;i<4;i++){
-    const x=-1.3+(i+.5)*2.165/4
-    box(lacquer,x,2.004,.062,2.165/4-.005,.853,.025)
-    box(lacquer,x-.267,2.004,.075,.002,.853,.001,1.29)
-    box(lacquer,x+.267,2.004,.075,.002,.853,.001,.64)
-    const pull=x+(i%2?-1:1)*.233
+  box(oak,center,2.011,-.152,width,.839,.386,.71)
+  box(graphite,center,2.011,.044,width-.025,.819,.012)
+  const doors=extended?4:3,panel=width/doors
+  for(let i=0;i<doors;i++){
+    const x=left+(i+.5)*panel
+    box(lacquer,x,2.004,.062,panel-.005,.853,.025)
+    box(lacquer,x-panel/2+.004,2.004,.075,.002,.853,.001,1.29)
+    box(lacquer,x+panel/2-.004,2.004,.075,.002,.853,.001,.64)
+    const pull=x+(i%2?-1:1)*(panel/2-.038)
     box(brass,pull,1.726,.093,.009,.183,.012,1.25)
     for(const y of [1.65,1.802])box(brass,pull,y,.085,.009,.009,.024)
   }
-  box(brass,-.2175,1.585,-.045,2.139,.015,.042)
-  box(light,-.2175,1.575,-.045,2.13,.005,.03)
+  box(brass,center,1.585,-.045,width-.026,.015,.042)
+  box(light,center,1.575,-.045,width-.035,.005,.03)
   upper.finish()
-  kitchen.userData.cut=(camera,inside)=>{
+  // Reducir solo los altos y el revestimiento cuando el cielo es bajo.
+  const scale=Math.min(1,(height-.95)/(2.431-.906))
+  root.userData.cut=(camera,inside)=>{
     const {x,y,z}=camera.position
-    const facing=(x-kitchen.position.x)*Math.sin(angle)+(z-kitchen.position.z)*Math.cos(angle)
+    const facing=(x-root.position.x)*Math.sin(angle)+(z-root.position.z)*Math.cos(angle)
     const rise=inside?1:1-T.MathUtils.smoothstep(y,2.7,4.85)*(1-T.MathUtils.smoothstep(facing,-1.72,.34))
-    top.scale.y=Math.max(.001,rise)
-    top.position.y=.906*(1-rise)
+    top.scale.y=Math.max(.001,rise)*scale
+    top.position.y=.906*(1-top.scale.y)
+    strip.position.y=.906+.654*scale
     top.visible=rise>.015
     strip.intensity=21*rise
   }
-  return kitchen
+  return root
 }

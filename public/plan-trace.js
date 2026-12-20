@@ -1,3 +1,4 @@
+import {drawing} from './plan-lines.js'
 // Vectorización local de planos ortogonales con fondo claro. Trabaja con
 // píxeles RGBA y no consulta servicios externos ni conserva la imagen.
 // En la salida x apunta a la derecha y z hacia abajo en el dibujo.
@@ -177,7 +178,7 @@ function checkPerimeter(walls,{x,y,width,height},tolerance=0) {
 
 // Rejilla de recintos. Las interrupciones de un mismo eje se usan solo
 // para separar ambientes. En la geometría se conservan todos los vanos.
-function enclosures(walls,frame,typical,meter) {
+function enclosures(walls,frame,typical,meter,tiles,byRoom) {
   function coordinates(vertical){
     const sorted=[...new Set(walls.filter(s=>s.vertical===vertical).map(s=>s.pos))].sort((a,b)=>a-b)
     const axes=[]
@@ -194,11 +195,24 @@ function enclosures(walls,frame,typical,meter) {
     if(covered>=(b-a)*.36)return true
     const first=Math.min(...portions.map(s=>s.from)),last=Math.max(...portions.map(s=>s.to))
     const outside=vertical?pos===xs[0] || pos===xs[nx]:pos===ys[0] || pos===ys[ny]
-    if(first<=a && last>=b && outside)return true
+
     if(first<=a && last>=b && portions.length>1) {
       const previous=Math.max(...portions.filter(s=>s.from<=a).map(s=>s.to))
       const next=Math.min(...portions.filter(s=>s.to>=b).map(s=>s.from))
+      if(outside) {
+        // Si ambos extremos vuelven al interior, la fachada se retranquea.
+        const key=(vertical?xs[0]:ys[0])===pos?'from':'to'
+        const returns=p=>walls.some(t=>t.vertical!==vertical && Math.abs(t.pos-p)<.01*typical && Math.abs(t[key]-pos)<.01*typical)
+        if((next-previous)*meter>1.28 && returns(previous) && returns(next))return false
+        return true
+      }
       if((next-previous)*meter<=1.28)return true
+      // En una planta escalonada un ventanal exterior puede estar lejos del
+      // borde de la caja. No debe inundarse el recinto desde la terraza.
+      if((next-previous)*meter<6 && previous<next) {
+        const across=walls.filter(s=>s.vertical===vertical && s.from<b && s.to>a)
+        if(!across.some(s=>s.pos<pos) || !across.some(s=>s.pos>pos))return true
+      }
     }
     return covered>typical && (b-a-covered)*meter<=1.16
   }
@@ -233,6 +247,7 @@ function enclosures(walls,frame,typical,meter) {
     }
     if(!inside)continue
     area+=size
+    if(tiles)for(const {i,j} of group)tiles.push([xs[i],ys[j],xs[i+1],ys[j+1]])
     // En un recinto en L se proporciona el rectángulo útil más grande sin
     // atravesar tabiques. El resto del recinto sí se incluye al escalar.
     const cells=new Set(group)
@@ -256,7 +271,10 @@ function enclosures(walls,frame,typical,meter) {
         }
       }
     }
-    if(best && Math.min(best.width,best.depth)*meter>=.85) rooms.push(best)
+    if(best && Math.min(best.width,best.depth)*meter>=.85) {
+      if(byRoom)best.tiles=group.map(({i,j})=>[xs[i],ys[j],xs[i+1],ys[j+1]])
+      rooms.push(best)
+    }
   }
   requirePlan(area>frame.width*frame.height*.37 && rooms.length>0)
   rooms.sort((a,b)=>b.width*b.depth-a.width*a.depth || a.z-b.z)
@@ -265,7 +283,7 @@ function enclosures(walls,frame,typical,meter) {
 
 // Reconstrucción en metros para el editor y el servidor. Nunca se confía
 // en una lista de recintos enviada por un cliente ni se necesita el raster.
-function measurePlan({width,depth,walls}={}) {
+function measurePlan({width,depth,walls}={},tiles,byRoom=false) {
   requirePlan([width,depth].every(n=>Number.isFinite(n) && n>0) &&
     Array.isArray(walls) && walls.length>=4 && walls.length<=240)
   const spans=walls.map(s=>{
@@ -281,7 +299,14 @@ function measurePlan({width,depth,walls}={}) {
   const frame={x:-width/2,y:-depth/2,width,height:depth}
   checkPerimeter(spans,frame,.002)
   const thickness=spans.map(s=>s.thickness).sort((a,b)=>a-b)[Math.floor(spans.length/2)]
-  return enclosures(spans,frame,thickness,1)
+  return enclosures(spans,frame,thickness,1,tiles,byRoom)
+}
+
+// El diagrama solar recorta las sombras a los mismos recintos que el trazador.
+export function floorTiles(plan) {
+  const tiles=[]
+  measurePlan(plan,tiles)
+  return tiles
 }
 
 // Suma todas las celdas interiores, incluso las partes de recintos en L
@@ -290,13 +315,105 @@ export function enclosedArea(plan) {
   return round(measurePlan(plan).area)
 }
 
-export function retraceRooms(plan) {
-  const {rooms}=measurePlan(plan)
-  return rooms.map(r=>({x:round(r.x),z:round(r.z),width:round(r.width),depth:round(r.depth)}))
+export function retraceRooms(plan,withTiles=false) {
+  const {rooms}=measurePlan(plan,null,withTiles)
+  return rooms.map(r=>({x:round(r.x),z:round(r.z),width:round(r.width),depth:round(r.depth),
+    ...(withTiles?{tiles:r.tiles}:{})}))
 }
 
-// El recinto mayor se reserva para el estar. El usuario puede escoger entre
-// los demás recintos amplios sin asignar una segunda cama por defecto.
+// Las etiquetas y servicios viajan en metros, como los muros. Las coordenadas
+// de un rótulo se mantienen dentro de su recinto aunque cambie el orden por área.
+export function transformProgram(program,scale=1,axis) {
+  const next={...program}
+  const transform=({x,z,...rest})=>({...rest,x:round(x*scale*(axis==='x'?-1:1)) || 0,
+    z:round(z*scale*(axis==='z'?-1:1)) || 0})
+  if(program.labels)next.labels=program.labels.map(transform)
+  for(const key of ['kitchen','washer','entrance'])if(program[key]) {
+    const point=transform(program[key])
+    if(axis && point.angle!==undefined)point.angle=mirrorNorth(point.angle,axis)
+    next[key]=point
+  }
+  return next
+}
+
+// Espeja el plano sobre el eje x (izquierda ↔ derecha) o z (arriba ↔ abajo).
+// Conserva grosores y marco, y reconstruye los recintos desde los muros.
+// La resta con cero evita el cero negativo en la salida.
+export function mirrorPlan(plan,axis='x') {
+  requirePlan(['x','z'].includes(axis),'El eje del espejo debe ser x o z.')
+  const flip=axis==='x'
+  const walls=plan.walls.map(({x1,z1,x2,z2,thickness})=>flip?
+    {x1:round(0-x1),z1,x2:round(0-x2),z2,thickness}:
+    {x1,z1:round(0-z1),x2,z2:round(0-z2),thickness})
+  const next={...plan,walls}
+  if(plan.program)next.program=transformProgram(plan.program,1,axis)
+  next.rooms=retraceRooms(next)
+  if(plan.primary!==undefined) {
+    const room=(plan.rooms ?? retraceRooms(plan))[plan.primary]
+    const x=flip?-room.x:room.x,z=flip?room.z:-room.z
+    next.primary=retraceRooms(next,true).findIndex(r=>r.tiles.some(([l,t,h,b])=>l<=x && x<=h && t<=z && z<=b))
+    requirePlan(next.primary>=0)
+  }
+  return next
+}
+
+// El norte se mide en grados horarios desde arriba. Un espejo en x invierte
+// el sentido del giro y uno en z lo refleja respecto del eje horizontal.
+export function mirrorNorth(north,axis='x') {
+  requirePlan(Number.isFinite(north) && north>=0 && north<360,'El norte debe estar entre 0° y 359,99°.')
+  requirePlan(['x','z'].includes(axis),'El eje del espejo debe ser x o z.')
+  const value=axis==='x'?360-north:180-north+360
+  return round(value%360)
+}
+
+const validCalibration=c=>!!c && Number.isFinite(c.pixels) && Number.isFinite(c.meters) &&
+  c.pixels>=8 && c.meters>=.2 && c.meters<=200
+const areaText=n=>String(Math.round(n*100)/100).replace('.',',')
+
+// La escala nace de una cota conocida: dos puntos del dibujo (en píxeles) y la
+// distancia real entre ellos (en metros). Sustituye la escala deducida de la
+// superficie declarada, por lo que el área resultante pasa a ser una prueba.
+export function calibrate(plan,{pixels,meters}={},frame=plan?.frame,declaredArea) {
+  requirePlan(validCalibration({pixels,meters}),'Indica una cota de al menos 8 píxeles y 0,2 m.')
+  requirePlan(frame && frame.width>0 && plan.width>0,'Falta el marco del plano para calibrar.')
+  const factor=(meters/pixels)/(plan.width/frame.width)
+  const walls=plan.walls.map(({x1,z1,x2,z2,thickness})=>({
+    x1:round(x1*factor),z1:round(z1*factor),x2:round(x2*factor),z2:round(z2*factor),
+    thickness:round(Math.max(.04,Math.min(.6,thickness*factor)))}))
+  const next={...plan,width:round(plan.width*factor),depth:round(plan.depth*factor),walls}
+  next.rooms=retraceRooms(next)
+  if(plan.program)next.program=transformProgram(plan.program,factor)
+  next.calibration={pixels,meters}
+  const area=enclosedArea(next)
+  return {plan:next,area,areaDelta:declaredArea>0?round(area-declaredArea):null}
+}
+
+// Un plano solo queda verificado con una cota medida y una superficie que
+// coincide con la declarada. Lo demás es un borrador pendiente de revisión.
+export function verifyPlan(plan,declaredArea) {
+  const reasons=[]
+  let area=null
+  try {area=enclosedArea(plan)} catch {reasons.push('No se pudo medir la superficie del plano.')}
+  if(!(declaredArea>0))reasons.push('Falta la superficie declarada de la unidad.')
+  if(!validCalibration(plan?.calibration))reasons.push('Falta calibrar el plano con una cota medida.')
+  if(area!==null && declaredArea>0 && Math.abs(area-declaredArea)>Math.max(.05,.01*declaredArea))
+    reasons.push('La superficie del plano ('+areaText(area)+' m²) no coincide con la declarada ('+areaText(declaredArea)+' m²).')
+  return {status:reasons.length?'pending':'verified',reasons}
+}
+
+// Recorta un rectángulo de la imagen de una planta de piso, para trazar una
+// sola unidad. Devuelve una copia: la imagen original no se modifica.
+export function cropImage({data,width,height},rect) {
+  const x=Math.round(rect?.x),y=Math.round(rect?.y),w=Math.round(rect?.width),h=Math.round(rect?.height)
+  requirePlan([x,y,w,h].every(Number.isFinite) && x>=0 && y>=0 && w>=16 && h>=16 && x+w<=width && y+h<=height,
+    'El recorte debe quedar dentro del plano y medir al menos 16 × 16 píxeles.')
+  const out=new Uint8ClampedArray(w*h*4)
+  for(let row=0;row<h;row++)
+    out.set(data.subarray(4*((y+row)*width+x),4*((y+row)*width+x+w)),4*row*w)
+  return {data:out,width:w,height:h}
+}
+
+// Compatibilidad con consumidores que solo conocen los rectángulos del trazado.
 export function bedroomsFor(rooms) {
   return rooms.slice(1).filter(r=>r.width*r.depth>=6.6)
     .sort((a,b)=>b.width*b.depth-a.width*a.depth || b.z-a.z || a.x-b.x)
@@ -304,6 +421,17 @@ export function bedroomsFor(rooms) {
 
 export function tracePlan(imageData,area) {
   requirePlan(Number.isFinite(area) && area>0,'Indica primero la superficie en m² para estimar la escala del plano.')
+  const {width,height,data}=imageData || {}
+  try {return directTrace(imageData,area)}catch(error){
+    if(error.message!==invalid)throw error
+    if(!Number.isInteger(width) || !Number.isInteger(height) || Math.min(width,height)<60 ||
+      width*height>5000000 || data?.length!==width*height*4)throw error
+    const candidate=drawing(imageData,area)
+    if(!candidate)throw error
+    return {...serialize(candidate,area),estimated:true}
+  }
+}
+function directTrace(imageData,area){
   const {width,height}=imageData || {}
   const {mask,amount}=ink(imageData || {})
   // Si un muro es más ancho que la longitud mínima, al barrerlo en el
@@ -320,7 +448,9 @@ export function tracePlan(imageData,area) {
 
 function model(segments,width,height,amount,area) {
   const limit=Math.min(Math.min(width,height)*.04,.26*Math.sqrt(width*height/area))
-  const {frame,walls,typical}=structure(pairStrokes(segments,limit),width,height,amount)
+  return serialize(structure(pairStrokes(segments,limit),width,height,amount),area)
+}
+function serialize({frame,walls,typical},area){
   const grid=enclosures(walls,frame,typical,Math.sqrt(area/(frame.width*frame.height)))
   const scale=Math.sqrt(area/grid.area)
   const x=n=>round((n-frame.x-frame.width/2)*scale)

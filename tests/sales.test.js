@@ -131,7 +131,13 @@ test('una actualización de precios en curso no borra el seguimiento ni altera e
   assert.deepEqual(find(sale.id),follow)
 })
 
-test('la demo no expone la sala y mantiene el diseño y el seguimiento de enlaces anteriores',async t=>{
+async function signIn(root) {
+  const entry=await fetch(root+'/ventas.html')
+  assert.equal(entry.status,200)
+  return entry.headers.get('set-cookie').split(';')[0]
+}
+
+test('la sala comercial por defecto conserva el diseño y el seguimiento de visitas anteriores',async t=>{
   const {dir,sales,apply,a}=setup()
   const {sale}=sales.act(create(a.id))
   const design=await apply(sale.id,{style:'clay'})
@@ -140,18 +146,17 @@ test('la demo no expone la sala y mantiene el diseño y el seguimiento de enlace
   process.env.HABITA_DATA=dir
   delete process.env.HABITA_ENSAYO
   delete process.env.HABITA_VENTAS
-  const {server}=await import('../server.js?demo-sin-ventas')
+  delete process.env.HABITA_STAFF_PIN
+  const {server}=await import('../server.js?commercial-default')
   t.after(()=>{server.closeAllConnections();server.close()})
   if(!server.listening)await once(server,'listening')
   const root='http://127.0.0.1:'+server.address().port
-  const old=await fetch(root+'/ventas.html?unidad='+a.id,{redirect:'manual'})
-  assert.equal(old.status,302)
-  assert.equal(old.headers.get('location'),'/')
-  assert.equal((await fetch(root+'/api/sales')).status,404)
-  const attempt=await fetch(root+'/api/sales',{method:'POST',body:JSON.stringify(create(a.id,'Visita B','registro-2')),
-    headers:{Origin:root,'Content-Type':'application/json'}})
-  assert.equal(attempt.status,404)
-  const saved=await (await fetch(root+'/api/'+sale.id)).json()
+  const headers={Cookie:await signIn(root)}
+  const old=await fetch(root+'/ventas.html?unidad='+a.id,{headers,redirect:'manual'})
+  assert.equal(old.status,200)
+  assert.match(await old.text(),/<html data-sales /)
+  assert.deepEqual(await (await fetch(root+'/api/sales',{headers})).json(),records)
+  const saved=await (await fetch(root+'/api/'+sale.id,{headers})).json()
   assert.equal(saved.id,design.id)
   assert.equal(saved.unit.id,a.id)
   assert.equal(saved.settings.style,'clay')
@@ -163,13 +168,15 @@ test('dos ejecutivos pueden registrar una sola reserva activa para la misma unid
   process.env.HABITA_DATA=mkdtempSync(join(tmpdir(),'habita-sales-http-'))
   delete process.env.HABITA_ENSAYO
   process.env.HABITA_VENTAS='1'
+  delete process.env.HABITA_STAFF_PIN
   const {server}=await import('../server.js')
   t.after(()=>{server.closeAllConnections();server.close()})
   if(!server.listening)await once(server,'listening')
   const root='http://127.0.0.1:'+server.address().port
-  const get=async id=>(await fetch(root+'/api/'+id)).json()
+  const Cookie=await signIn(root)
+  const get=async id=>(await fetch(root+'/api/'+id,{headers:{Cookie}})).json()
   const post=(id,action,origin=root)=>fetch(root+'/api/'+id,{method:'POST',body:JSON.stringify(action),
-    headers:{Origin:origin,'Content-Type':'application/json'}})
+    headers:{Cookie,Origin:origin,'Content-Type':'application/json'}})
   const {units:[unit]}=await (await post('properties',project)).json()
   const sales=async()=>(await get('sales')).sales
   assert.equal((await post('sales',create(unit.id),'http://other.local')).status,403)

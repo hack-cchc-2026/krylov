@@ -11,55 +11,81 @@
   <link rel="stylesheet" href="/typography.css">
   <link rel="stylesheet" href="/inicio.css">
   <link rel="stylesheet" href="/site-header.css">
-  <link rel="stylesheet" href="/design-brief.css">
   <script src="/inicio.js" type="module"></script>
 </head>
 <body>
   <svg class="icons" aria-hidden="true" width="0" height="0">
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M2 12h19m-7-7 7 7-7 7"/></symbol>
-    <symbol id="open" viewBox="0 0 24 24"><path d="M5 19 19 5M5 5h14v14"/></symbol>
-    <symbol id="slide" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5"/></symbol>
   </svg>
   <main>
     <section class="cover" aria-labelledby="headline" id="inicio">
       <header class="site-header"></header>
-      <div class="interiors" id="room">
-        <img class="shown" width="3264" height="2040" src="/atelier/portada/pilot-natural.webp" srcset="/atelier/portada/pilot-natural-sm.webp 1616w, /atelier/portada/pilot-natural.webp 3264w" sizes="(max-aspect-ratio: 8/5) 160svh, 100vw" alt="Interior de la unidad 604 con ventanal hacia la cordillera" fetchpriority="high" data-look="natural" data-room="living">
+      <div class="interiors">
+        <video id="proposal-film" width="3840" height="2160" muted playsinline loop preload="none" poster="/atelier/portada/olivo.webp" aria-describedby="film-description" aria-label="Dos propuestas para el mismo departamento"></video>
+        <img class="dimension" width="3840" height="2160" alt="" data-size="home" src="/atelier/portada/medida-escritorio.svg">
+        <img class="dimension" width="3840" height="2160" alt="" data-size="rental" src="/atelier/portada/medida-sofa.svg">
       </div>
       <div class="lead">
-        <h1 id="headline">¿El mismo piloto<br>para cien familias?</h1>
-        <p>Muéstrale a cada comprador cómo viviría en el departamento que le interesa. El agente de IA de HABITA lo amuebla en 3D según su rutina y presupuesto.</p>
-        <div id="design"></div>
-      </div>
-      <button class="switch-piece" aria-controls="room" type="button">
-        <span aria-hidden="true"></span><span>Cambiar sofá</span>
-      </button>
-      <div class="controls">
-        <div class="caption">
-          <div class="plan" role="group" aria-label="Elegir ambiente en el plano">
-            <svg viewBox="0 0 160 120" aria-hidden="true">
-              <path class="apartment" d="M4 116V4h59m18 0h75v112M60 4v18m0 17v56m-56-45h56"/>
-              <path class="details" d="M4 114h52m5 0h95M4 118h152M62 5v17a18 18 0 0 0 18-17M59 23H44a15 15 0 0 0 15 15M60 95h15a16 16 0 0 1-15 15M84 4v13h72M24 5v44M8 41V9h13v32M39 108V98H10v10zM7 66h42v30H7zM15 68v25m54-30v37m66-37h18v41h-18zM117 73v20h-11V73z"/>
-              <circle cx="116" cy="42" r="9" class="details"/>
-            </svg>
-            <button data-view="living" aria-label="Living" aria-controls="room" aria-pressed="true"></button>
-            <button data-view="kitchen" aria-label="Cocina" aria-controls="room" aria-pressed="false"></button>
-            <button data-view="bedroom" aria-label="Dormitorio" aria-controls="room" aria-pressed="false"></button>
-          </div>
-          <div class="where" aria-live="polite" aria-atomic="true">
-            <a href="/?vista=3d&amp;ambiente=piloto" aria-label="Recorrer el living de Olivo 604 en 3D"><span>Living</span> <svg aria-hidden="true"><use href="#open"/></svg></a>
-            <small>Olivo 604 · Ñuñoa <span>· 42,6 m²</span></small>
-          </div>
-          <div class="turn" role="group" aria-label="Cambiar de ambiente">
-            <button aria-label="Ambiente anterior" aria-controls="room" data-step="-1"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
-            <button aria-label="Ambiente siguiente" aria-controls="room" data-step="1"><svg aria-hidden="true"><use href="#arrow"/></svg></button>
-          </div>
+        <div class="audience">Agente de IA para inmobiliarias</div>
+        <h1 id="headline">Un piloto a la medida<br>de cada comprador.</h1>
+        <p>Sube tus planos e inventario. HABITA escucha al comprador, personaliza su departamento en 3D y cotiza muebles a escala real en tiendas locales, dentro de su presupuesto.</p>
+        <div id="design">
+          <a class="start-plan" href="/unidades.html?nuevo=proyecto&amp;desde=inicio">Cargar proyecto <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+          <a class="plan-example" href="/unidades.html?nuevo=proyecto&amp;ejemplo=1"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 13h4m4 0h3V3m0 10v4m0 4v-1m4-10h3"/></svg>Usar plano de ejemplo</a>
         </div>
-        <div class="finishes" role="group" aria-label="Cambiar estilo de la unidad">
-          <span class="name" aria-live="polite" aria-atomic="true">Estilo <b>Natural</b></span>
-          <button type="button" data-style="natural" aria-pressed="true" aria-label="Natural" title="Natural"></button>
-          <button type="button" data-style="clay" aria-pressed="false" aria-label="Arcilla" title="Arcilla"></button>
-          <button type="button" data-style="olive" aria-pressed="false" aria-label="Oliva" title="Oliva"></button>
+      </div>
+      <button type="button" class="playback" aria-controls="proposal-film" aria-label="Reproducir animación"></button>
+      <div id="film-description" hidden>HABITA modela el 604 de Olivo a partir de los planos de la inmobiliaria. Sofía quiere vivir y trabajar aquí con $2.500.000. Diego quiere arrendarlo amoblado con $1.700.000. El agente verifica dimensiones y compara productos de IKEA Chile, Rosen y Sodimac. Las propuestas suman $2.434.850 y $1.638.270, respectivamente. Precios de referencia sin despacho ni armado.</div>
+      <div class="narration" aria-hidden="true">
+        <div class="cue current" data-at="0">
+          <strong>Proyecto Olivo · Ñuñoa</strong>
+          <p>HABITA recibe los planos y el inventario de 96 departamentos.</p>
+        </div>
+        <div class="cue" data-at="3.5">
+          <strong>Unidad 604 · 42,6 m²</strong>
+          <p>HABITA convierte el plano en un modelo 3D a escala real.</p>
+        </div>
+        <div class="cue buyer" data-at="6.1" data-profile="home">
+          <strong>Sofía · Unidad 604</strong>
+          <p>«Trabajo desde casa. Quiero un escritorio junto a la ventana. Tengo $2.500.000».</p>
+        </div>
+        <div class="cue" data-at="10.6" data-profile="home">
+          <strong>HABITA verifica las medidas</strong>
+          <p>38 de 40 alternativas caben sin superar los $2.500.000.</p>
+        </div>
+        <div class="cue search" data-at="13.4" data-profile="home">
+          <strong><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Buscando en tiendas locales</strong>
+          <ul>
+            <li><img src="/atelier/piezas/504.735.58.webp" width="90" height="80" alt=""><span><b>IKEA Chile</b>Escritorio ALEX<small>100 × 48 × 76 cm</small></span><em>$99.990</em></li>
+            <li><img src="/atelier/piezas/16015895.webp" width="90" height="80" alt=""><span><b>Rosen</b>Cama Classique+<small>150 × 200 × 61 cm</small></span><em>$449.990</em></li>
+            <li><img src="/atelier/piezas/144182116.webp" width="90" height="80" alt=""><span><b>Sodimac</b>Lavadora LG 9 kg<small>60 × 59 × 85 cm</small></span><em>$339.990</em></li>
+          </ul>
+        </div>
+        <div class="cue total" data-at="17.6" data-profile="home">
+          <strong>Cotización de Sofía · 15 productos</strong>
+          <p>Vivienda con oficina · $2.434.850</p>
+          <small>Valor referencial sin despacho ni armado</small>
+        </div>
+        <div class="cue buyer" data-at="20.6" data-profile="rental">
+          <strong>Diego · El mismo 604</strong>
+          <p>«Lo quiero arrendar amoblado. Tengo un presupuesto de $1.700.000».</p>
+        </div>
+        <div class="cue" data-at="25.1" data-profile="rental">
+          <strong>HABITA verifica las medidas</strong>
+          <p>26 de 37 alternativas caben sin superar los $1.700.000.</p>
+        </div>
+        <div class="cue search" data-at="27.9" data-profile="rental">
+          <strong><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>Buscando en tiendas locales</strong>
+          <ul>
+            <li><img src="/atelier/piezas/806.104.22.webp" width="90" height="80" alt=""><span><b>IKEA Chile</b>Mesa GRÖTÅN<small>Ø 80 × 75 cm</small></span><em>$139.990</em></li>
+            <li><img src="/atelier/piezas/16023401.webp" width="90" height="80" alt=""><span><b>Rosen</b>Cama Pratta<small>150 × 190 × 56 cm</small></span><em>$219.990</em></li>
+            <li><img src="/atelier/piezas/153854635.webp" width="90" height="80" alt=""><span><b>Sodimac</b>Lavaseca Hisense<small>59,5 × 54 × 84,5 cm</small></span><em>$282.390</em></li>
+          </ul>
+        </div>
+        <div class="cue total" data-at="32.1" data-profile="rental">
+          <strong>Cotización de Diego · 13 productos</strong>
+          <p>Arriendo amoblado · $1.638.270</p>
+          <small>Valor referencial sin despacho ni armado</small>
         </div>
       </div>
     </section>
@@ -68,52 +94,24 @@
       <div class="story-text">
         <h2 id="question">Cómo funciona</h2>
         <ol class="process">
-          <li><h3>Carga tu proyecto</h3><p>Importa el inventario de departamentos y sube un plano por tipología.</p></li>
-          <li><h3>Diseña con el comprador</h3><p>Elige la unidad junto al comprador. HABITA revisa qué muebles caben y cuánto cuestan en tiendas chilenas.</p></li>
-          <li><h3>Ofrece una alternativa</h3><p>Si alguien más reserva esa unidad, elige otra del proyecto y muéstrasela amoblada en la misma visita.</p></li>
+          <li><h3>Carga tu proyecto</h3><p>Sube el inventario y los planos de cada tipología. HABITA modela los departamentos en 3D a escala real.</p></li>
+          <li><h3>Personaliza la visita</h3><p>El comprador le cuenta al agente cómo quiere vivir y cuánto puede gastar. HABITA adapta la distribución y comprueba que los muebles quepan.</p></li>
+          <li><h3>Cotiza con tiendas locales</h3><p>HABITA compara productos reales por precio y medidas. Consulta la cotización de cada diseño en el visor 3D.</p></li>
         </ol>
-        <a class="walkthrough" href="/?vista=3d&amp;ambiente=ventana">Personalizar en 3D <svg aria-hidden="true"><use href="#arrow"/></svg></a>
+        <a class="walkthrough" href="/?vista=3d&amp;ambiente=ventana">Recorrer este ambiente <svg aria-hidden="true"><use href="#arrow"/></svg></a>
       </div>
-      <div class="experiment">
-        <div class="example" id="situacion">
-          <video muted playsinline preload="none" poster="/atelier/portada/armado.webp" width="1440" height="900" aria-label="Armado en 3D de Olivo 604, desde la planta vacía hasta el interior amoblado"></video>
-          <button type="button" class="play-build" aria-label="Ver armado"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M7 4 19 12 7 20Z"/></svg><span>Ver armado</span></button>
-          <img width="1616" height="1010" loading="lazy" src="/atelier/portada/baseline.webp" alt="Living y comedor amoblados junto al ventanal">
-        </div>
-        <p class="answer" aria-live="polite"></p>
-        <div class="configurations" role="group" aria-label="Comparar la misma unidad">
-          <button data-layout="empty" type="button" aria-controls="situacion" aria-pressed="false">Sin muebles</button>
-          <button data-layout="baseline" type="button" aria-controls="situacion" aria-pressed="true">Con HABITA</button>
-        </div>
-      </div>
-    </section>
-
-    <section id="empezar" class="studio" aria-labelledby="start">
-      <div class="entry">
-        <h2 id="start">Empieza con tu plano</h2>
-        <a href="/unidades.html?nuevo=proyecto">
-          <span>Cargar un proyecto <small>Agrega unidades por piso o impórtalas desde un CSV.</small></span>
-          <svg aria-hidden="true"><use href="#open"/></svg>
-        </a>
-        <a href="/unidades.html?nuevo=departamento">
-          <span>Agregar un departamento <small>Sube el plano y fija un presupuesto en pesos o UF.</small></span>
-          <svg aria-hidden="true"><use href="#open"/></svg>
-        </a>
-        <a class="plan-example" href="/unidades.html?nuevo=departamento&amp;ejemplo=1">Usar plano de ejemplo · 65 m² <svg aria-hidden="true"><use href="#arrow"/></svg></a>
-      </div>
-      <figure>
+      <div class="before-after">
         <div class="comparison" style="--cut:42%">
-          <img src="/atelier/portada/vacant.webp" alt="Planta de Olivo 604 sin muebles" width="1560" height="1200" loading="lazy">
-          <img class="furnished" src="/atelier/portada/furnished.webp" alt="La misma planta amoblada con estilo Natural" width="1560" height="1200" loading="lazy">
-          <input id="cut" type="range" min="0" max="100" value="42" aria-label="Porcentaje de planta sin muebles">
-          <span class="handle"><svg aria-hidden="true"><use href="#slide"/></svg></span>
+          <img src="/atelier/portada/vacant.webp" alt="Olivo 604 sin muebles" width="1560" height="1200" loading="lazy">
+          <img class="furnished" src="/atelier/portada/furnished.webp" alt="Olivo 604 amoblado" width="1560" height="1200" loading="lazy">
+          <input id="cut" type="range" min="0" max="100" step="0.1" value="42" aria-label="Porcentaje de planta sin muebles">
+          <span class="handle"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5m8-10 5 5-5 5"/></svg></span>
         </div>
-        <figcaption>
+        <div class="ends">
           <button type="button" data-stop="100" aria-controls="cut" aria-pressed="false">Sin muebles</button>
-          <a href="/?vista=planta">Olivo 604 · 42,6 m² <svg aria-hidden="true"><use href="#open"/></svg></a>
           <button type="button" data-stop="0" aria-controls="cut" aria-pressed="false">Amoblado</button>
-        </figcaption>
-      </figure>
+        </div>
+      </div>
     </section>
   </main>
 </body>

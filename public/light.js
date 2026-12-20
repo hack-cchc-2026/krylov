@@ -1,4 +1,4 @@
-import { motionQuality } from './motion-quality.js'
+import { lightBuffers, motionQuality } from './motion-quality.js'
 import { captureLens, lensSamples } from './optics.js'
 import * as T from 'three'
 import { mirrors } from './mirrors.js'
@@ -481,6 +481,8 @@ export function daylight(renderer, camera, scene, plan=null) {
   // en su propia cuadrícula cuesta menos que repetir los mismos cálculos
   // para cada píxel de salida. La veta y los tejidos no pasan por este filtro.
   const softLight = ambientTarget.clone()
+  // Conservar el historial de exposiciones y los dos estados del comparador.
+  const prepareBuffers = lightBuffers(renderer.domElement.ownerDocument,[target,movingTarget],[ambientTarget,softLight])
   const soften = pass(`
     uniform sampler2D ambientMap;
     void main(){
@@ -491,6 +493,8 @@ export function daylight(renderer, camera, scene, plan=null) {
       vec3 irradiance = vec3(0.);
       float weight = 0.;
       for(int y=-2;y<=2;y++)for(int x=-2;x<=2;x++){
+        // En las cuatro esquinas el peso es siempre cero (1 - 8 * 0.135).
+        if(abs(x)+abs(y)==4)continue;
         ivec2 k = clamp(cell+ivec2(x,y),ivec2(0),endCell);
         vec4 n = texelFetch(ambientMap,k,0);
         float dz = (n.a-center.a)*inv;
@@ -599,7 +603,7 @@ export function daylight(renderer, camera, scene, plan=null) {
     uniforms.sampleIndex.value = samples
     if (samples <= 1) uniforms.history.value = null
     if(samples)lens.expose(samples,size.x,size.y)
-    image.setSize(size.x, size.y)
+    prepareBuffers(size.x,size.y)
     uniforms.colorMap.value = image.texture
     uniforms.depthMap.value = image.depthTexture
     uniforms.ambientMap.value = ambientTarget.texture
@@ -637,12 +641,10 @@ export function daylight(renderer, camera, scene, plan=null) {
       }
       refineLight=quick
     }
-    ambientTarget.setSize(Math.ceil(size.x/2),Math.ceil(size.y/2))
     renderer.setRenderTarget(ambientTarget)
     shade.render(renderer)
     // Incluye el primer cuadro de una pieza nueva y el último del gesto.
     if(!samples && !adaptive){
-      softLight.setSize(ambientTarget.width,ambientTarget.height)
       renderer.setRenderTarget(softLight)
       soften.render(renderer)
       uniforms.ambientMap.value=softLight.texture

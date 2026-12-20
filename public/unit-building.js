@@ -112,7 +112,7 @@ function ground() {
   <g transform="translate(333 -49) scale(1.04)">${use('tree')}</g>`
 }
 
-function facade(floors,selected) {
+export function facade(floors,selected) {
   const height=floors.length*34
   const groundY=height+70
   const sections=floors.map(([floor,units],index)=>{
@@ -127,7 +127,7 @@ function facade(floors,selected) {
   }).join('')
   return `<svg class="model" viewBox="-93 0 481 ${groundY+105}" aria-hidden="true">
     ${definitions()}<g transform="translate(0 ${groundY})">
-    ${ground()}${sections}<g transform="translate(0 ${-height})">${crown()}</g>
+    ${ground()}${sections}<g class="crown" transform="translate(0 ${-height})">${crown()}</g>
     <g transform="translate(14 -19) scale(.79)" pointer-events="none">${use('tree')}</g>
     <g transform="translate(38 1) scale(.54)" pointer-events="none">${use('tree')}</g>
     <g transform="translate(193 29) scale(.86)" pointer-events="none">${use('tree')}</g>
@@ -208,7 +208,7 @@ export function building(target,rows,title,district) {
     }
   }
   box.onclick=e=>{
-    const step=e.target.closest('[data-step]')
+    const step=e.target.closest('button[data-step]')
     if(step)focusLevel(index+Number(step.dataset.step))
     const level=e.target.closest('[data-level]')
     if(level)focusLevel(floors.findIndex(([f])=>f===Number(level.dataset.level)))

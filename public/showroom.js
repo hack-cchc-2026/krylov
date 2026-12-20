@@ -1,4 +1,4 @@
-import { btn, day, esc, icon, money, ref, salesEnabled } from './ui.js'
+import { btn, day, esc, icon, money, ref, salesEnabled, pilotId } from './ui.js'
 import { marketCost, marketDock } from './shop.js'
 import { marketStyles, styles } from './styles.js'
 
@@ -32,26 +32,45 @@ function perspectives(view,furnished) {
 export function salesHref({unit,sale,id}) {
   return '/ventas.html?unidad='+encodeURIComponent(unit.id)+(sale?'&propuesta='+encodeURIComponent(id):'')
 }
-export function viewerExit(state,short=false) {
-  if(salesEnabled && state.sale)return {href:salesHref(state),label:'Volver a ventas'}
-  if(state.unit)return {href:'/unidades.html?proyecto='+encodeURIComponent(state.unit.id),label:short?'Ver proyecto':'Volver al proyecto'}
-  return {href:'/inicio.html#empezar',label:'Subir plano'}
+// El enlace indica el punto de entrada. Los destinos y sus IDs se reconstruyen
+// con rutas locales y la unidad de la sesión, nunca con una URL del visitante.
+export function viewerOrigin(params) {
+  const values=params.getAll('desde')
+  return values.length===1 && ['inicio','proyectos','lista','ficha','propuestas'].includes(values[0]) ? values[0] : ''
+}
+export function viewerExit(state,origin='') {
+  if(origin==='inicio')return {href:'/inicio.html',label:'Volver al inicio',compact:'Inicio'}
+  if(state.unit) {
+    const id=encodeURIComponent(state.unit.id)
+    if(origin==='lista')return {href:'/unidades.html#unit-'+id,label:'Volver a proyectos',compact:'Proyectos'}
+    if(origin==='ficha')return {href:'/unidades.html?unidad='+id,label:'Volver a la ficha',compact:'Ficha'}
+    if(origin!=='proyectos' && state.sale){
+      const href=origin==='propuestas'?'/ventas.html?propuesta='+encodeURIComponent(state.id):salesHref(state)
+      return {href,label:'Volver a propuestas',compact:'Propuestas'}
+    }
+    return {href:'/unidades.html?proyecto='+id,label:'Volver al proyecto',compact:'Proyecto'}
+  }
+  // Sin unidad no hay proyecto al que volver: se regresa a la sala, nunca a subir un plano suelto.
+  return {href:salesEnabled?'/ventas.html':'/unidades.html',label:'Volver a la sala',compact:'Sala'}
 }
 
-function identity(draft) {
+export function returnLink({href,label,compact},classes='') {
+  return `<a class="viewer-back ${classes}" href="${esc(href)}" aria-label="${label}" target="_top">${icon('arrow')}<span>${label}</span><span class="compact">${compact}</span></a>`
+}
+
+function identity(draft,headerExit) {
   const {unit,settings,market,sale}=draft
   if (!market) return `<div class="unit"><small class="kicker">Amoblar para arriendo</small>
     <h1>Olivo 604</h1><div class="meta">Ñuñoa <i>·</i> 42,6 m² <i>·</i> 1 dorm. <i>·</i> 1 baño</div></div>`
   const {label,area,bedrooms,bathrooms} = unit ?? {label:'Olivo 604',area:42.6,bedrooms:1,bathrooms:1}
   const back = unit ? '/unidades.html?unidad='+encodeURIComponent(unit.id) : '/inicio.html'
-  const exit=viewerExit(draft)
   const title = unit ? 'Editar unidad' : 'Volver a la portada'
   const size = label.length>28 ? 'long' : label.length>13 ? 'medium' : ''
   const plan = [settings.district,area.toLocaleString('es-CL')+' m²',bedrooms ? bedrooms+' dorm.' : 'Estudio',
     bathrooms+' baño'+(bathrooms!==1?'s':'')].map(esc).join(' <i>·</i> ')
   return `<div class="unit property linked ${size}">
-    <a class="kicker" href="${exit.href}" target="_top">${icon('layers')}${exit.label}</a>
-    <h1 title="${esc(label)}">${sale?esc(label):`<a href="${back}" target="_top" aria-label="${title} · ${esc(label)}">${esc(label)}${unit?icon('edit'):''}</a>`}</h1>
+    ${headerExit?'':returnLink(viewerExit(draft),'kicker')}
+    <h1 title="${esc(label)}">${sale || headerExit?.href===back?esc(label):`<a href="${back}" target="_top" aria-label="${title} · ${esc(label)}">${esc(label)}${unit?icon('edit'):''}</a>`}</h1>
     <div class="meta">${plan}</div>
   </div>`
 }
@@ -65,13 +84,16 @@ export function samples(selected, action = 'sample') {
   ).join('')}</div>`
 }
 
-export function roomsFor(state) {
-  const rooms=[['inside','Living'],['living','Comedor'],['kitchen','Cocina'],['bedroom','Dormitorio']]
+export function roomsFor(state,extra=[]) {
+  const bedrooms=extra.filter(({id})=>id.startsWith('bedroom'))
+    .sort((a,b)=>Number(a.id.slice(7))-Number(b.id.slice(7)))
+  const rooms=[['inside','Living'],['living','Comedor'],['kitchen','Cocina'],['bedroom',bedrooms.length?'Dormitorio 1':'Dormitorio']]
+  for (const {id,label} of bedrooms) rooms.push([id,label])
   if(state.market && !state.unit?.geometry)rooms.push(['bathroom','Baño'])
+  for (const {id,label} of extra) if (!id.startsWith('bedroom')) rooms.push([id,label])
   return rooms
 }
-function roomSelector(state,current) {
-  const rooms=roomsFor(state)
+function roomSelector(rooms,current) {
   return `<div class="visit-room" role="group" aria-label="Recorrer ambientes">
     ${btn('visit:-1','','chevron','','Ambiente anterior')}
     <label><b>${rooms.find(([k])=>k===current)?.[1] || 'Living'}</b>${icon('chevron')}
@@ -82,9 +104,10 @@ function roomSelector(state,current) {
   </div>`
 }
 
-export function showroom(draft, sample, view, fixed, furnished=true, current='inside') {
+export function showroom(draft, sample, view, fixed, furnished=true, current='inside', headerExit, rooms=roomsFor(draft)) {
   const { quote: q, settings, placements } = draft
   const photo = view === 'photo'
+  const showPlan = draft.unit && (draft.id!==pilotId || draft.unit.geometry)
   const limits = { ...settings, ...fixed }
   const missing = !draft.market && q.lines.some(l => draft.stock[l.sku] < l.qty)
   const late = !missing && q.date > limits.deadline && q.total <= limits.budget
@@ -92,19 +115,19 @@ export function showroom(draft, sample, view, fixed, furnished=true, current='in
   const date = draft.market || missing ? 'Por confirmar' : day(q.date)
   const controls = draft.market ? [['inside','Volver al 3D','orbit']] :
     [['photo', 'Referencia', 'photo'], ['vacant', 'Sin muebles', 'plan'], ['inside', 'Interior 3D', 'orbit']]
-  return `<section class="gallery">
+  return `<section class="gallery${draft.unit?.geometry?' planned':''}">
     ${photo ? `<button type="button" class="reference-shot" data-action="lens:inside" aria-label="Explorar el living en 3D">
       <img crossorigin="anonymous" src="/atelier/${sample}.webp" alt="Living ${styles[sample].title}, imagen referencial generada con IA">
     </button>` : ''}
     <div class="gallery-base">
-      ${draft.market && view==='inside'?roomSelector(draft,current):''}
-      <span>${photo ? 'Imagen referencial · IA' : draft.unit?.geometry ? '3D según tu plano' : draft.unit ? 'Planta de referencia' : view === 'vacant' ? 'Planta 3D' : draft.market ? '3D referencial' : 'Arrastra para mirar'}${draft.unit ? btn('unitPlan','Ver mi plano','plan','original-plan') : ''}</span>
+      ${draft.market && view==='inside'?roomSelector(rooms,current):''}
+      <span>${photo ? 'Imagen referencial · IA' : draft.unit?.geometry ? '3D según tu plano' : draft.unit ? 'Planta de referencia' : view === 'vacant' ? 'Planta 3D' : draft.market ? '3D referencial' : 'Arrastra para mirar'}${showPlan ? btn('unitPlan','Ver mi plano','plan','original-plan') : ''}</span>
       ${draft.market && !photo ? perspectives(view,furnished) : `<div class="lenses">${controls.map(([key, label, symbol]) =>
         btn('lens:' + key, label, symbol, view === key ? 'current' : '')).join('')}</div>`}
     </div>
   </section>
   <section class="opening intro${draft.market?' showroom-options':''}">
-    ${identity(draft)}
+    ${identity(draft,headerExit)}
     <div class="selection">
       <h2>${draft.market?'Elige un estilo':'Estilo'}</h2>
       ${draft.market?catalogue(sample):samples(sample)}

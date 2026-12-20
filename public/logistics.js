@@ -1,10 +1,8 @@
-import {bindGuestShops} from './guest-shops.js'
-import { bindStoreCheck } from './store-check.js'
+import { loadTool } from './order-tools.js'
+import { clock, calendarClock, impact } from './delivery-summary.js'
 import { day, delta, esc, icon, money, product } from './ui.js'
 import { destinationFields, bindDestination, readDestination } from './destination.js'
 
-const clock=new Intl.DateTimeFormat('es-CL',{timeZone:'America/Santiago',timeStyle:'short',hour12:false})
-const calendarClock=new Intl.DateTimeFormat('es-CL',{timeZone:'America/Santiago',timeStyle:'medium',hour12:false})
 const names={sofa:'Sofá',bed:'Cama',night:'Veladores',rug:'Alfombra',chair:'Sillas',dining:'Mesa de comedor',
   coffee:'Mesa de centro',console:'Rack',washer:'Lavadora',fridge:'Refrigerador',tv:'Televisor',desk:'Escritorio',office:'Silla de escritorio'}
 const labels={late:'Fuera de plazo',early:'Antes de las llaves',coverage:'Sin despacho',conflict:'Información contradictoria',
@@ -13,9 +11,7 @@ const blocked=row=>!['onTime','unknown'].includes(row.status)
 const controls=(key,title,glyph)=>'<button type="button" data-route="'+key+'">'+icon(glyph)+'<span>'+title+'</span></button>'
 
 function markup(s) {
-  return '<details class="route-box">'+
-    '<summary>'+icon('truck')+'<span>Verificar stock y despacho<small>'+esc(s.settings.district)+' · Fecha objetivo '+day(s.settings.deadline)+'</small></span>'+icon('chevron')+'</summary>'+
-    '<div class="route-body"><div class="route-modes" role="group" aria-label="Tipo de consulta">'+
+  return '<div class="route-body"><div class="route-modes" role="group" aria-label="Tipo de consulta">'+
     '<button type="button" data-check-mode="stores" aria-pressed="true">Por tienda</button>'+
     '<button type="button" data-check-mode="items" aria-pressed="false">Por producto</button>'+
     '<button type="button" data-check-mode="guests" aria-pressed="false">Domicilio</button></div>'+
@@ -29,7 +25,7 @@ function markup(s) {
     '</select></label><label>Destino<select name="scope"><option value="district">Comuna</option><option value="point">Domicilio</option></select></label></div>'+
     '<div class="route-point" hidden>'+destinationFields(s.settings.district)+'<div class="route-authorize"></div></div>'+
     '<div class="route-run">'+controls('search','Verificar y buscar alternativas','calendar')+'</div>'+
-    '<div class="route-progress" role="status"></div><div class="route-output"></div></div></div></details>'
+    '<div class="route-progress" role="status"></div><div class="route-output"></div></div></div>'
 }
 function jointQuote({date,shipping,total,economy}){
   return '<div class="route-joint"><small>Primera fecha común · '+day(date)+'</small>'+
@@ -69,50 +65,6 @@ function eta(row){
     (row.updated?'<small>Nuevo subtotal '+money(row.updated)+'</small>':'')+
     (row.districtReference?'<small>Solo comuna · '+day(row.districtReference.date)+' · '+money(row.districtReference.cost)+
       (row.districtEconomy?'<br>Solo comuna · '+day(row.districtEconomy.date)+' · '+money(row.districtEconomy.cost):'')+'</small>':'')
-}
-
-function impact(from,to) {
-  const days=(Date.parse(from.date)-Date.parse(to.date))/86400000
-  const cost=to.subtotal-from.subtotal
-  return '<div class="delivery-gain">'+days+(days===1?' día':' días')+' antes <span>'+
-    (cost?money(Math.abs(cost))+(cost>0?' más':' menos'):'Mismo precio')+'</span></div>'
-}
-
-export function delayReview(delay) {
-  if(!delay)return ''
-  const {days,deadline,from,to,delta,size,district,expiresAt}=delay
-  const same=delay.original===delay.sku
-  const expired=Date.now()>=Date.parse(expiresAt)
-  return '<section class="delivery-result reply delay-review" aria-label="Plazo sin resolver">'+
-    '<small>'+esc(district)+' · Plazo '+day(deadline)+' · '+clock.format(new Date(delay.checkedAt))+'</small>'+
-    '<div class="delivery-dates"><div><span>Fuera de plazo</span><strong>'+days+(days===1?' día':' días')+
-    ' tarde</strong><b>'+esc(from.name)+'</b>'+day(from.date)+' · '+money(from.subtotal)+'</div>'+
-    '<div><span>Primera fecha disponible</span><strong>'+day(to.date)+'</strong><b>'+esc(to.name)+'</b>'+
-    money(to.subtotal)+'</div></div>'+
-    (same?'':'<p>'+esc(size)+(delta?' · '+money(Math.abs(delta))+(delta<0?' menos':' más'):'')+'</p>')+
-    '<small>Envío por comuna '+money(to.cost)+'. Confirma el domicilio en Pedidos.</small>'+
-    (expired?'<small>Lectura vencida. Vuelve a consultar.</small>':
-    '<button type="button" data-action="later">Probar '+(same?'otro plazo':'alternativa')+' · '+day(to.date)+icon('arrow')+'</button>')+'</section>'
-}
-
-export function deliveryComparison(snapshot) {
-  if(!snapshot)return ''
-  const {from,to,deadline,district,checkedAt,expiresAt,note}=snapshot
-  if(![from?.date,to?.date,deadline].every(v=>/^\d{4}-\d\d-\d\d$/.test(v) && Number.isFinite(Date.parse(v))) ||
-     ![checkedAt,expiresAt].every(v=>typeof v==='string' && Number.isFinite(Date.parse(v))) ||
-     ![from.cost,to.cost,from.subtotal,to.subtotal].every(Number.isSafeInteger))return ''
-  const expired=Date.now()>=Date.parse(expiresAt)
-  const part=(item,label)=>'<div><span>'+label+'</span><strong>'+day(item.date)+'</strong>'+
-    '<b>'+esc(item.name)+'</b>'+money(item.subtotal)+
-    (typeof item.calendarAt==='string' && Number.isFinite(Date.parse(item.calendarAt))?
-      '<small>Lectura '+calendarClock.format(new Date(item.calendarAt))+'</small>':'')+
-    (from.cost!==to.cost?'<small>Envío '+money(item.cost)+'</small>':'')+'</div>'
-  return '<section class="delivery-result reply" aria-label="Comparación de despacho por comuna">'+
-    '<small>'+esc(district)+' · Plazo '+day(deadline)+' · Consulta '+clock.format(new Date(checkedAt))+'</small>'+
-    '<div class="delivery-dates">'+part(from,'Fuera de plazo')+part(to,'En plazo')+'</div>'+
-    impact(from,to)+'<p>'+esc(note)+'</p>'+
-    '<small>'+(from.cost===to.cost?'Envío '+money(to.cost)+' en ambos casos. ':'')+
-    'Fecha por comuna. '+(expired?'Consulta vencida. Vuelve a verificar en Pedidos.':'Confirma el domicilio en Pedidos.')+'</small></section>'
 }
 
 function detail(state,row) {
@@ -262,12 +214,12 @@ export function bindDelivery(app,state,call,toast) {
       if(request===run)start.disabled=false
     }
   }
-  new MutationObserver(()=>{
-    const el=app.querySelector('[data-delivery]')
+  function mount(el) {
     if(el===root)return
     const s=state()
     const changed=s?.version!==version
-    if(changed || token || root?.querySelector('[name=scope]')?.value==='point')invalidate()
+    if(changed || token || root?.querySelector('[data-route=search]')?.disabled ||
+       root?.querySelector('[name=scope]')?.value==='point')invalidate()
     cleanup?.()
     cleanup=null
     guestCleanup?.()
@@ -275,35 +227,50 @@ export function bindDelivery(app,state,call,toast) {
     root=el
     if(!el)return
     version=s.version
-    root.innerHTML=markup(s)
+    const section=root.querySelector('.route-box')
+    section.insertAdjacentHTML('beforeend',markup(s))
     const scope=root.querySelector('[name=scope]')
     const point=root.querySelector('.route-point')
     const area=root.querySelector('.route-authorize')
     const piece=root.querySelector('[name=piece]')
     const caption=root.querySelector('[data-route=search] span')
-    const section=root.querySelector('.route-box')
     const host=root.querySelector('.store-check')
     const guests=section.querySelector('.guest-shops')
+    // El modo elegido puede cambiar durante la descarga del módulo.
+    async function loadMode() {
+      if(!section.open || !section.isConnected)return
+      const guest=!guests.hidden
+      if(guest ? guestCleanup : host.hidden || cleanup)return
+      const target=guest ? guests : host
+      target.textContent=guest ? 'Cargando catálogo…' : 'Cargando tiendas…'
+      try {
+        const tool=await loadTool(guest ? 'guest-shops' : 'store-check')
+        if(!section.open || !target.isConnected || target.hidden)return
+        if(guest && !guestCleanup){
+          guestCleanup=tool.bindGuestShops(guests,s,api,value=>{guestReport=value},pendingSearch)
+          pendingSearch=null
+        } else if(!guest && !cleanup)cleanup=tool.bindStoreCheck(host,s,api)
+      } catch {
+        if(target.isConnected)target.textContent='No se pudo cargar. Cierra y vuelve a abrir la consulta.'
+      }
+    }
     function activate(items,guest=false){
       host.hidden=items || guest
       guests.hidden=!guest
-      if(guest && !guestCleanup){
-        guestCleanup=bindGuestShops(guests,s,api,value=>{guestReport=value},pendingSearch)
-        pendingSearch=null
-      }else if(!guest && guestCleanup){
-        guestCleanup()
+      if(!guest){
+        guestCleanup?.()
         guestCleanup=null
+        pendingSearch=null
       }
       section.querySelector('.route-products').hidden=!items
       for(const button of section.querySelectorAll('[data-check-mode]'))
         button.setAttribute('aria-pressed',String(button.dataset.checkMode===(guest?'guests':items?'items':'stores')))
+      loadMode()
     }
     for(const button of section.querySelectorAll('[data-check-mode]'))
       button.onclick=()=>activate(button.dataset.checkMode==='items',button.dataset.checkMode==='guests')
-    section.addEventListener('toggle',()=>{
-      if(section.open && host.isConnected && !cleanup)
-        cleanup=bindStoreCheck(host,s,api)
-    })
+    section.addEventListener('toggle',loadMode)
+    if(section.open)loadMode()
     host.onclick=event=>{
       const button=event.target.closest('[data-check-alternative]')
       if(!button || token)return
@@ -389,13 +356,13 @@ export function bindDelivery(app,state,call,toast) {
       }
       search()
     }
-  }).observe(app,{childList:true})
+  }
   app.addEventListener('shipment',event=>{
     if(!root || event.detail.automatic && (token || root.querySelector('.route-box').open))return
     search(event.detail)
   })
   app.addEventListener('clear-shipment',()=>invalidate())
-  return {openGuests(search){
+  return {mount,openGuests(search){
     pendingSearch=search
     if(!root)return
     root.querySelector('.route-box').open=true

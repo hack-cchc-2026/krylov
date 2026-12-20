@@ -1,0 +1,99 @@
+.logistics { font-size:13px; line-height:1.45; font-variant-numeric:tabular-nums; margin:4px 0 16px }
+.logistics small {display:block; font-size:12px;line-height:1.45;margin:3px 0 }
+.logistics .route-box { background:#edece3; border:1px solid #162f2912; border-radius:13px; margin:0; padding:0 }
+.logistics .route-box>summary {display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;font-weight:750;font-size:14px;list-style:none}
+.route-box>summary::-webkit-details-marker { display:none }
+.route-box>summary::after { display:none!important }
+.route-box>summary small {margin:0;font-weight:560}
+.route-box>summary svg { width:20px; height:20px }
+.route-box>summary svg:last-child { margin-left:auto;width:16px;transition:transform .22s }
+.route-box[open]>summary svg:last-child { transform:rotate(90deg) }
+@media print { .logistics {display:none!important} }
+
+/* Una misma lectura de precio y plazo para la conversación y los pedidos. */
+.delivery-gain {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  flex-wrap:wrap;
+  gap:4px;
+  background:#dfeae1;
+  color:#124e41;
+  font-size:12px;
+  font-weight:760;
+  padding:7px 9px;
+  margin:0 0 8px;
+  font-variant-numeric:tabular-nums;
+}
+.delivery-gain span { font-weight:650 }
+.delivery-result { font-size:12px; line-height:1.4; font-variant-numeric:tabular-nums }
+.delivery-dates {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  margin-top:5px;
+  border-top:1px solid var(--rule);
+  padding-block:8px
+}
+.delivery-dates>div { display:flex; flex-direction:column; min-width:0 }
+.delivery-dates>div+div { border-left:1px solid var(--rule); padding-left:12px }
+.delivery-dates span { color:#185649; font-weight:760; font-size:11px }
+.delivery-dates>div:first-child span { color:var(--rust) }
+.delivery-dates strong { font:500 clamp(21px,1.7vw,28px)/1 var(--font); margin:6px 0 3px }
+.delivery-dates b { overflow-wrap:anywhere; font-size:11.5px; line-height:1.3; margin-bottom:3px; flex:1 }
+.delivery-result p { font-size:12px; font-weight:650 }
+.delay-review .delivery-dates span{color:var(--rust)}
+.delay-review button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;margin-top:9px;background:#efe7d7;color:#633521;border-radius:4px;padding:9px;font-size:12px;font-weight:720}
+.delay-review button:hover{background:#e4d4bd}
+.delay-review button svg{width:16px;height:16px}
+.chat-log:has(.delivery-result) { max-height:clamp(238px,39dvh,430px) }
+.chat-log .delivery-result small { font-size:11.5px; margin-top:2px }
+@media screen and (max-width:759px) {
+  .chat-log:has(.delivery-result) { max-height:clamp(213px,28dvh,330px); padding-block:6px }
+  .delivery-result .delivery-dates { padding-block:6px }
+  .delivery-result .delivery-gain { margin-bottom:4px }
+}
+
+@media screen {
+  .logistics .route-box { background:#f2f1eb; border:1px solid #193c3020; border-radius:8px; }
+  .logistics .route-box > summary { margin:0; }
+  .route-choice select, .vendor-tools select {
+    appearance:none; display:block; background-color:#fffef9; border:1px solid #17443742; border-radius:5px; line-height:1.35;
+    padding:10px 26px 10px 10px; text-overflow:ellipsis;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' stroke='%23264739' stroke-width='1.4' fill='none'/%3E%3C/svg%3E");
+    background-size:15px; background-repeat:no-repeat; background-position:right 9px center;
+  }
+  .vendor-tools select { background-color:#1a4b43; border-color:#ffffff58; color:#fffef7; padding-right:30px;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M3 6l5 5 5-5' stroke='%23f3f5ef' stroke-width='1.4' fill='none'/%3E%3C/svg%3E"); }
+  .order-code input, .order-fees input { box-shadow:0 1px 2px #12332d09; border-color:#264b3945; border-radius:5px; min-height:42px; }
+  .order-code input:focus, .order-fees input:focus { box-shadow:0 0 0 3px #1747381c; outline:1px solid currentColor; outline-offset:0; }
+  .order-code button { border-radius:5px; color:#f9faf3; background:#173d35; }
+  .order-code button:hover { background:#245448; }
+  .order-sidebar .order-code input, .order-sidebar .order-fees input { border-color:#ffffff50; }
+}
+@media (forced-colors:active) {
+  .cart-privacy input[type=checkbox],.route-authorize input[type=checkbox],.point-check input[type=checkbox],.route-choice select,.vendor-tools select { appearance:auto; }
+}
+
+/* La búsqueda ocupa toda la columna para mantener el departamento a la vista. */
+#app .open-catalog {
+  color:var(--ink);background:#e6eee7;border-radius:8px;min-height:42px;
+  margin:4px 0 9px;width:100%;font:730 13px/1.3 var(--font);padding:10px 12px;gap:9px
+}
+#app .open-catalog svg:last-child {margin-left:auto}
+#app .open-catalog:hover {background:#d9e9df}
+.order-scroll>.own-furniture {display:none}
+#unit-menu button.own-furniture,.catalog-active .order-scroll>.own-furniture {
+  width:100%; min-width:0; grid-column:1/-1; display:flex; align-items:center; gap:9px;
+  background:#e8efe7; color:var(--ink); padding:10px 12px; text-align:left; border-radius:13px;
+}
+.catalog-active .order-scroll>.own-furniture {margin:12px 0 0}
+#app .own-furniture:hover {background:#dce8dc}
+.own-furniture span {flex:1; min-width:0}
+.own-furniture b {display:block; font:680 14px/1.4 var(--font); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.own-furniture small {display:block; margin:0; font:560 12px/1.4 var(--font); color:#456451; letter-spacing:0}
+.own-furniture strong {font-size:12px; font-weight:650; white-space:nowrap}
+.own-furniture svg:last-child {width:14px; height:14px}
+#unit-menu .own-furniture :is(strong,.own-size) {display:none}
+@media print {#app :is(.open-catalog,.own-furniture) {display:none}}
+@media(max-width:960px){.actions .catalog-nav {display:none!important}}

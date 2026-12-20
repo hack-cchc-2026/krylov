@@ -1,15 +1,20 @@
 import * as T from 'three'
 import { installShadows } from './sunlight.js'
-import { rooms, inspection as referenceCameras, interiorPath, canVisit as walkReference } from './tour.js'
-import { planTour } from './plan-tour.js'
-import * as architecture from './plan-architecture.js'
+import { rooms, inspection as referenceCameras } from './tour.js'
+import { cameraControls } from './camera-controls.js'
+import { editView } from './photo/edit-view.js'
+import { legacyFurnitureKey } from './photo/furniture.js'
+import { buildLayout, createWorld, layoutReady } from './scene-layout.js'
+import { builtInKitchen } from './plan-architecture.js'
+import { spaces,inSpace,kitchenReserves } from './room-space.js'
 import { planDecor } from './plan-decor.js'
 import { buildBatches } from './batches.js'
-import { daylight, reflections } from './light.js'
-import { buildHome } from './house.js'
+import { daylight } from './light.js'
 import { furnitureCache } from './furniture-cache.js'
-import { tabletop } from './studio.js'
+import { photoLayer } from './photo/layer.js'
 import { widthGuide } from './measure.js'
+
+await layoutReady
 
 const vector = (x, y, z) => new T.Vector3(x, y, z)
 const clamp = T.MathUtils.clamp
@@ -59,20 +64,15 @@ function fitApartment(az,el,aspect,plan) {
   return distance/views.home[5]
 }
 
-export function createScene(stage, onSelect, plan=null) {
+export function createScene(stage, onSelect, plan=null, studio=null, onWalk=()=>{}, prepared=null) {
   const views={home:[...baseViews.home],...rooms,deliveries:baseViews.deliveries}
   if(plan) {views.home[3]=2.76;views.home[4]=.83}
   let inspection=referenceCameras
-  const renderer = new T.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' })
-  renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = T.PCFShadowMap
+  const {renderer,scene} = prepared ?? createWorld()
   const canvas = renderer.domElement
   canvas.setAttribute('role', 'img')
   canvas.setAttribute('aria-label', 'Vista 3D de Olivo 604')
   stage.append(canvas)
-  const scene = new T.Scene()
-  scene.environment = reflections(renderer)
-  scene.environmentIntensity = .155
   const camera = new T.PerspectiveCamera(34, 1, 0.033, plan?Math.max(90,8*(plan.width+plan.depth)):90)
   const sky = new T.HemisphereLight(0xffecdb, 0xffc991, .49)
   const sun = new T.DirectionalLight(0xffd9ac, 7.97)
@@ -100,17 +100,17 @@ export function createScene(stage, onSelect, plan=null) {
     fill.color.set(0xd4e5ff)
     fill.intensity=.55
   }
-  const home = new T.Group()
-  const model=plan && architecture.buildArchitecture(T,plan)
-  if(model) home.add(model.group)
-  const tour=model && planTour(plan,model.contains)
-  const canVisit=tour?.canVisit || walkReference
-  const cut = model ? model.update : buildHome(home)
-  let kitchen,accents
+  const {home,tour,walk,cut,decor} = prepared ?? buildLayout(plan)
+  const barriers=()=>clearances.length ? clearances : pieces
+  const interior=()=>Object.hasOwn(rooms,view) || view==='focus'
+  const indoors=tour?.inside || (p=>Math.abs(p.x)<3.72 && Math.abs(p.z)<2.62 && p.y<2.48)
+  const eyeHeight=Math.min(1.60,(plan?.height ?? 2.48)-.24)
+  let edit,selectPhoto,manualZoom=1,steering=false
+  let kitchen,accents,layoutSignature
   scene.add(home)
   const batches = buildBatches(scene, stage)
   const guide = widthGuide(stage)
-  const decor = { dining: tabletop(true), coffee: tabletop(false) }
+  const photo=photoLayer(scene)
   const lamps = [
     [-3.44, 0.87, 0.03],
     [-3.44, 0.87, 2.36],
@@ -123,6 +123,23 @@ export function createScene(stage, onSelect, plan=null) {
     scene.add(lamp)
     return lamp
   })
+  const nightLights=plan?lamps:lamps.slice(0,2)
+  // En departamentos grandes solo las lámparas más próximas al ojo
+  // necesitan una luz dinámica. Todas conservan su pantalla luminosa.
+  function updateLamps(intensity) {
+    if(!plan) {
+      for(const light of nightLights)light.intensity=intensity
+      return
+    }
+    const nights=pieces.filter(p=>p.item.kind==='night')
+    if(nights.length>nightLights.length)nights.sort((a,b)=>
+      camera.position.distanceToSquared(a.mesh.position)-camera.position.distanceToSquared(b.mesh.position))
+    for(const [i,light] of nightLights.entries()) {
+      const p=nights[i]
+      light.intensity=p?intensity:0
+      if(p)light.position.set(p.place.x,p.item.height/100+.34,p.place.z)
+    }
+  }
   const shadow = new T.Mesh(
     new T.PlaneGeometry(13, 10),
     new T.ShaderMaterial({
@@ -151,6 +168,7 @@ export function createScene(stage, onSelect, plan=null) {
     desired = 0,
     offsetY = 0,
     desiredY = 0,
+    framingZoom = null,
     comparison = null
   let pieces = [],
     clearances = [],
@@ -158,9 +176,9 @@ export function createScene(stage, onSelect, plan=null) {
     showing = false,
     exploded = false,
     start = 0,
-    selected = null,
     finish = null
-  const {instance,prepare} = furnitureCache()
+  const {instance,prepareAlternatives} = furnitureCache()
+  window.addEventListener('pagehide',()=>prepareAlternatives(),{once:true})
   const ray = new T.Raycaster()
   // Conservar la resolución al tocar el visor y al mantener un desplazamiento.
   let interactingUntil = 0, night = 0, sunRevision = 0, adjustingSun = 0
@@ -180,6 +198,7 @@ export function createScene(stage, onSelect, plan=null) {
   let width, height, density
   function resize(w, h) {
     if (!w || !h || (w === width && h === height && density === devicePixelRatio)) return
+    const turned=edit && w!==width && (width>=height)!==(w>=h)
     width = w
     height = h
     density = devicePixelRatio
@@ -187,12 +206,14 @@ export function createScene(stage, onSelect, plan=null) {
     const ratio = clamp(density, clamp(Math.sqrt(1600000 / area), 1, 1.56), clamp(Math.sqrt(2400000 / area), 1, 2))
     renderer.setDrawingBufferSize(w, h, ratio)
     camera.aspect = w / h
+    if(turned && !edit.plan)edit.controls.focus()
   }
   canvas.style.cssText = 'display:block;width:100%;height:100%'
   new ResizeObserver(() => invalidate()).observe(stage)
-  const held = new Set()
   function move(name, target = views[name], ms = 880) {
-    held.clear()
+    controls.reset()
+    manualZoom=1
+    canvas.style.opacity=''
     opening = null
     view = name
     flight = { at: performance.now(), to: [...target], from: [...pose], duration: reduce ? 0 : ms }
@@ -200,14 +221,25 @@ export function createScene(stage, onSelect, plan=null) {
     // Interpolar solo el azimut lo haría salir de la unidad al cambiar de pieza.
     const eye = eyeAt(pose)
     const end = eyeAt(target)
-    const indoors = tour?.inside || (p => Math.abs(p.x) < 3.72 && Math.abs(p.z) < 2.62 && p.y < 2.48)
     if (indoors(eye) && indoors(end)) {
-      flight.eyes = [eye, end]
-      flight.path = flight.duration && (tour?tour.path(eye,end):interiorPath(eye,end))
-      if (flight.path) flight.duration = Math.max(ms,1280,Math.min(2050, flight.path.getLength()*243))
+      if (flight.duration) {
+        const path=walk.path(eye,end,barriers())
+        if (path) {
+          const length=path.getLength()
+          flight.path=path
+          flight.length=length
+          flight.duration=Math.max(ms,Math.min(2650,410+length*335))
+        } else {
+          // Si hay dos recintos aislados, cambiar la toma bajo un fundido
+          // corto en vez de atravesar el muro o salir sobre el techo.
+          flight.fade=true
+          flight.duration=340
+        }
+      }
     }
     else if (indoors(end) && eye.y > 4) Object.assign(flight, { upper: eye, lower: end, descending: true })
     else if (indoors(eye) && end.y > 4) Object.assign(flight, { upper: end, lower: eye, descending: false })
+    if(edit && flight.duration>1100)flight.duration=1100
     flight.turn = Math.atan2(Math.sin(target[3] - pose[3]), Math.cos(target[3] - pose[3]))
     invalidate(flight.duration + 540)
   }
@@ -220,7 +252,8 @@ export function createScene(stage, onSelect, plan=null) {
     else if(plan) move('home')
   }
   function warm(state) {
-    const chosen = Object.values(state.settings.choices).map((sku) => state.catalog.find((p) => p.sku === sku))
+    const skus=state.quote?.lines?.map(line=>line.sku) ?? Object.values(state.settings.choices)
+    const chosen = skus.map(sku=>state.catalog.find(p=>p.sku===sku))
     const tv = chosen.find(item => item?.kind==='tv')
     const list = chosen.filter(item => item && item.kind!=='tv')
     const prepared = new T.Group()
@@ -251,54 +284,69 @@ export function createScene(stage, onSelect, plan=null) {
     requestAnimationFrame(build)
   }
   function describe() {
-    canvas.setAttribute('aria-description', pieces.flatMap(({ item, screen }) => screen ? [item,screen] : [item])
-      .map(item => item.name + ' (' + item.sku + ')').join(', '))
+    const names=pieces.flatMap(({ item, screen }) => screen ? [item,screen] : [item])
+      .map(item => item.name + ' (' + item.sku + ')')
+    for(const own of photo.entries())if(own)names.push(own.item.name+' (Mi mueble)')
+    canvas.setAttribute('aria-description',names.join(', '))
   }
   function display(state, visible, preview = null, conflict = null) {
     furnishing = null
-    // Al recorrer la unidad vacía se reservan las huellas de las variantes.
-    // Así, al mostrar los muebles el visitante no aparece dentro de un sofá.
-    clearances = state.market ? state.placements.flatMap(place=>state.catalog
-      .filter(item=>item.kind===place.kind).map(item=>({place,item}))) : []
+    const find=sku=>state.catalog.find(i=>i.sku===sku)
+    const chosen=place=>place.sku ?? state.settings.choices?.[place.kind] ?? state.quote.lines.find(line=>line.kind===place.kind)?.sku
+    const replacement=place=>preview?.[place.id] ?? (place.sku ? null : preview?.[place.kind])
+    // En planos propios las reservas siguen la huella real de cada ejemplar.
+    // El piloto fijo conserva los máximos de las familias para la comparación.
+    const reserves=places=>places.flatMap(place=>state.catalog
+      .filter(item=>item.kind===place.kind).map(item=>({place,item})))
+    clearances=!state.market ? [] : !tour ? reserves(state.placements) :
+      state.placements.map(place=>({place,item:find(replacement(place)) ?? find(chosen(place))})).filter(p=>p.item)
     guide.clear()
     if (tour) {
-      if(!kitchen) {
-        kitchen=architecture.builtInKitchen(T,state.placements)
-        accents=planDecor(T,plan,state.placements,clearances)
+      const base=state.basePlacements ?? state.placements
+      const signature=JSON.stringify([state.kitchen,base])
+      if(layoutSignature!==signature) {
+        layoutSignature=signature
+        for(const group of [kitchen,accents]) {
+          group?.removeFromParent()
+          group?.traverse(node=>{
+            node.geometry?.dispose()
+            node.material?.dispose()
+          })
+        }
+        kitchen=builtInKitchen(T,base,state.kitchen,plan.height)
+        accents=planDecor(T,plan,base,reserves(base),state.kitchen)
         home.add(kitchen,accents)
       }
+      clearances.push(...kitchenReserves(state.kitchen))
       if(accents.userData.reserve)clearances.push(accents.userData.reserve)
-      const cameras=tour.cameras(state.placements,clearances)
+    }
+    photo.display(state,clearances,accents?.userData.reserve)
+    if (tour) {
+      const cameras=tour.cameras(state.placements,clearances,state.kitchen)
       Object.assign(views,cameras)
       inspection=cameras.inspection
-      state.placements.filter(p=>p.kind==='night').forEach((p,i)=>lamps[i].position.set(p.x,.84,p.z))
-      lamps[0].visible=lamps[1].visible=!!cameras.inspection.night
-      for(const light of lamps.slice(2)) light.visible=false
     }
     // Al volver a la planta, cada instancia parte de su posición en la bandeja.
     const previous = pieces
     pieces = []
     if (!visible) {
       for(const p of previous)scene.remove(p.mesh)
-      if(state.market)prepare(state)
       canvas.setAttribute('aria-description', 'Unidad sin amoblar')
       invalidate()
       return
     }
-    const find = (sku) => state.catalog.find((i) => i.sku === sku)
     const queue = state.quote.schedule
     const originalTV = find(state.quote.lines.find(l=>l.kind==='tv')?.sku)
     const tv = find(preview?.tv) ?? originalTV
     const carpet = find(preview?.rug ?? state.quote.lines.find(l=>l.kind==='rug')?.sku)
     state.placements.forEach((place, i) => {
-      const line = state.quote.lines.find((l) => l.kind === place.kind)
-      if (!line) return
-      const original = find(line.sku)
-      const item = preview?.[place.kind] ? find(preview[place.kind]) : original
+      const original=find(chosen(place))
+      if(!original)return
+      const item=find(replacement(place)) ?? original
       const screen = item.kind==='console' ? tv : null
       const old = previous[pieces.length]
       const mesh = instance(item,screen,state.settings.style,old?.mesh)
-      if (item.kind==='night' && item.url) lamps[0].position.y = lamps[1].position.y = item.height/100+.34
+      if (!plan && item.kind==='night' && item.url) lamps[0].position.y = lamps[1].position.y = item.height/100+.34
       if (decor[item.kind]) {
         const detail = decor[item.kind]
         detail.position.y = item.height / 100 + .0005
@@ -310,13 +358,15 @@ export function createScene(stage, onSelect, plan=null) {
       pieces.push({
         mesh,
         place,
+        index:i,
+        slot:place.slot ?? legacyFurnitureKey(state.placements,i),
         item,
         screen,
         floor: item.kind==='coffee' ? (carpet?.height ?? 0) / 100 : 0,
         delay: (place.x < -1 ? 0 : place.z < -0.45 ? 380 : 870) + i * 40,
         target: old?.target ?? vector(place.x, 0, place.z),
       })
-      if (placementKind(conflict) === place.kind && !guide.active) {
+      if (placementKind(conflict) === place.kind && (!place.sku || replacement(place)) && !guide.active) {
         const tvGuide = conflict==='tv' && screen && originalTV
         if (tvGuide) guide.set(screen,item.width,mesh.children.find(child=>child.userData.kind==='tv'),
           originalTV,(original.height-item.height)/100)
@@ -324,7 +374,6 @@ export function createScene(stage, onSelect, plan=null) {
       }
     })
     for (const [i,p] of previous.entries())if(p.mesh!==pieces[i]?.mesh)scene.remove(p.mesh)
-    if(state.market)prepare(state)
     // Misma lista de instancias que se incorporó al mundo 3D, incluidos pares.
     describe()
     if (exploded) {
@@ -355,14 +404,7 @@ export function createScene(stage, onSelect, plan=null) {
   let separation = 0,
     supplier = null,
     shift = null
-  function frame(now) {
-    pending = null
-    const w = stage.clientWidth, h = stage.clientHeight
-    if (!w || !h) return
-    resize(w, h)
-    const dt = last ? clamp(now - last, 0, 60) : 1000
-    last = now
-    const elapsed = now - start
+  function updateMotion(now,dt,elapsed) {
     if (furnishing) {
       const change=furnishing
       change.start ??= now
@@ -385,27 +427,40 @@ export function createScene(stage, onSelect, plan=null) {
       if (progress === 1) {
         // Conservar el ángulo elegido sin acumular redondeos al volver.
         pose = flight.to
+        if(flight.fade)canvas.style.opacity=''
         flight = null
+      } else if (flight.fade) {
+        const opacity=Math.abs(1-2*progress)
+        canvas.style.opacity=smooth(opacity)
+        pose=progress<.5?flight.from:flight.to
       } else {
         const t = smooth(progress)
         pose = flight.from.map((v, i) => i===3 ? v + flight.turn*t : T.MathUtils.lerp(v, flight.to[i], t))
         if (flight.upper) doorway(pose, flight, t)
-        if (flight.path) aim(flight.path.getPointAt(t))
-        else if (flight.eyes) aim(flight.eyes[0].clone().lerp(flight.eyes[1], t))
+        if (flight.path) {
+          // Velocidad de crucero uniforme, con aceleración y frenado breves.
+          const edge=Math.min(.36,210/flight.duration)
+          const ramp=u=>u*u/(2*edge*(1-edge))
+          const travel=progress<edge?ramp(progress):progress>1-edge?1-ramp(1-progress):(progress-edge/2)/(1-edge)
+          const eye=flight.path.getPointAt(travel)
+          if(flight.length>2) {
+            const next=flight.path.getPointAt(Math.min(1,travel+1/flight.length))
+            const direction=Math.atan2(eye.x-next.x,eye.z-next.z)
+            pose[3]+=Math.sin(direction-pose[3])*Math.sin(Math.PI*t)*.78
+          }
+          aim(eye)
+        }
       }
     }
-    if (held.size) {
-      const elapsed = Math.min(40,dt)
-      const turn = Number(held.has('ArrowLeft')) - Number(held.has('ArrowRight'))
-      const walk = Number(held.has('ArrowUp')) - Number(held.has('ArrowDown'))
-      if (turn) rotate(turn*elapsed*.00143)
-      if (walk) step(walk*elapsed*.00129)
-      until = now + 520
-    }
+    steering=controls.update(dt)
+  }
+  function positionCamera(w,h,dt) {
     const [x, y, z, az, el, d] = pose
-    offset += (desired - offset) * (reduce ? 1 : 1 - Math.exp(-dt * 0.012))
+    offset += ((edit?0:desired) - offset) * (reduce ? 1 : 1 - Math.exp(-dt * 0.012))
     const aspect = (w - Math.abs(offset) * 2) / h
-    const scale = (plan || clearances.length) && d>5 && !exploded && !showing
+    // El estudio fija el encuadre antes de proyectar para evitar que el borde
+    // del lienzo recorte la maqueta durante la entrada y la salida.
+    const scale = framingZoom===null && (plan || clearances.length) && d>5 && !exploded && !showing
       ? fitApartment(az,el,Math.max(aspect,.32),plan) : Math.max(1, 1.075 / Math.max(aspect, .32))
     const distance = d * (1 + (scale - 1) * smooth(clamp((d - 5) / 6, 0, 1)))
     camera.position.set(
@@ -419,7 +474,7 @@ export function createScene(stage, onSelect, plan=null) {
     const tilt = el * .974 * smooth(clamp((5.9-d)/1.9,0,1)) * smooth(clamp((.69-Math.abs(el))/.425,0,1))
     const axisY = tilt ? camera.position.y - distance*Math.cos(el)*Math.tan(el-tilt) : y
     camera.lookAt(x, axisY, z)
-    offsetY += (desiredY - offsetY) * (reduce ? 1 : 1 - Math.exp(-dt * 0.012))
+    offsetY += ((edit?0:desiredY) - offsetY) * (reduce ? 1 : 1 - Math.exp(-dt * 0.012))
     camera.setViewOffset(w, h, -offset, -offsetY, w, h)
     const roomView = Object.hasOwn(rooms,view) || view === 'focus'
     const inside = (roomView || !!flight?.upper) && (tour?tour.inside(camera.position):
@@ -432,8 +487,10 @@ export function createScene(stage, onSelect, plan=null) {
     }
     const zoomTarget = view==='focus' ? 1 + (focusZoom-1)*smooth(clamp((aspect-.75)/.64,0,1))
       : view==='inside' ? .923+.145*smooth(clamp((aspect-1.02)/.5,0,1)) : 1
-    const lensChange = Math.abs(zoomTarget-camera.zoom)
-    camera.zoom += (zoomTarget-camera.zoom) * (reduce || lensChange<.0005 ? 1 : 1-Math.exp(-dt*.012))
+    const targetZoom=zoomTarget*manualZoom
+    const lensChange = Math.abs(targetZoom-camera.zoom)
+    if(!edit && framingZoom!==null)camera.zoom=framingZoom
+    else camera.zoom += (targetZoom-camera.zoom) * (reduce || steering || lensChange<.0005 ? 1 : 1-Math.exp(-dt*.012))
     camera.focus=inside ? distance*Math.cos(tilt) : 0
     camera.updateProjectionMatrix()
     if (tilt) {
@@ -441,9 +498,28 @@ export function createScene(stage, onSelect, plan=null) {
       projection[9] -= projection[5]*Math.tan(tilt)
       camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
     }
+    return inside
+  }
+  function frame(now) {
+    pending = null
+    const w = stage.clientWidth, h = stage.clientHeight
+    // La primera llamada a display vuelve a pedir el cuadro con los muebles listos.
+    if (!w || !h || (!last && getComputedStyle(stage).visibility==='hidden')) return
+    resize(w, h)
+    const dt = last ? clamp(now - last, 0, 60) : 1000
+    last = now
+    const elapsed = now - start
+    updateMotion(now,dt,elapsed)
+    if(edit?.plan) {
+      edit.project(w,h,false)
+      if(steering || now<until)invalidate(0)
+      return
+    }
+    // El estudio puede fijar la cámara por fotograma sin interpolar dos veces.
+    const inside = studio ? studio.position(camera) : positionCamera(w,h,dt)
     const walls = opening === null ? 0 : 1 - smooth(clamp((now - opening - 120) / 1010, 0, 1))
     // Recuperar las ventanas y los muros antes de entrar bajo la losa.
-    const enteringRoom = flight?.upper && clearances.length ? smooth(clamp((4.8-camera.position.y)/1.85,0,1)) : 0
+    const enteringRoom = (studio || flight?.upper) && clearances.length ? smooth(clamp((4.8-camera.position.y)/1.85,0,1)) : 0
     cut(camera, inside, reduce ? 1000 : dt, Math.max(walls,enteringRoom))
     kitchen?.userData.cut?.(camera,inside)
     accents?.userData.cut?.(camera,inside)
@@ -459,6 +535,7 @@ export function createScene(stage, onSelect, plan=null) {
     shadow.visible = separation < 0.88
     shadow.position.y = -0.281 - separation * 4
     camera.updateMatrixWorld()
+    photo.visible(!!edit || pieces.length && !supplier && !exploded && separation<.04 && !showing)
     batches.update(separation, camera, supplier, exploded)
     let count = 0,
       subtotal = 0
@@ -495,14 +572,17 @@ export function createScene(stage, onSelect, plan=null) {
         if (child.material?.name === 'contact')
           child.visible = t > 0.88 && (separation < 0.025 || separation > 0.995)
     }
+    edit?.project(w,h,!!flight)
     const dimmer = showing ? smooth(clamp((elapsed - 650) / 700, 0, 1)) : 1
-    lamps[0].intensity = lamps[1].intensity = pieces.length ? (.35+.23*night) * dimmer : 0
-    lamps[2].intensity = (.29+.31*night) * (1-separation)
-    lamps[3].intensity = (.39+.25*night) * (1-separation)
-    lamps[4].intensity = (.46+1.19*night) * (1-separation)
+    updateLamps(pieces.length ? (.35+.23*night) * dimmer : 0)
+    if(!plan){
+      lamps[2].intensity = (.29+.31*night) * (1-separation)
+      lamps[3].intensity = (.39+.25*night) * (1-separation)
+      lamps[4].intensity = (.46+1.19*night) * (1-separation)
+    }
     cut.reflect?.(renderer, scene, camera, !showing && !shift && !exploded && !furnishing && comparison === null, sunRevision)
-    const moving = now<adjustingSun || (!reduce && !!(flight || showing || shift || held.size || furnishing || now<interactingUntil ||
-      Math.abs(offset-desired)>.65 || Math.abs(offsetY-desiredY)>.65))
+    const moving = !!studio || now<adjustingSun || (!reduce && !!(flight || showing || shift || steering || furnishing || now<interactingUntil ||
+      Math.abs(offset-(edit?0:desired))>.65 || Math.abs(offsetY-(edit?0:desiredY))>.65))
     const draw=(from=0,to=1,apartment=1,mix=1,layer=-1)=>render(scene,from,to,apartment,mix,moving,layer)
     // Vacío y propuesta comparten óptica, posición del sol y profundidad de corte.
     // Las sombras se vuelven a calcular sin piezas para que no queden rastros.
@@ -512,9 +592,10 @@ export function createScene(stage, onSelect, plan=null) {
       const amount=furnishing.amount
       if (amount>0) draw(0,1,1,1,0)
       if (amount<1) {
+        photo.visible(false)
         pieces.forEach(p=>{ p.mesh.visible=false })
         if(accents)accents.visible=false
-        lamps[0].intensity=lamps[1].intensity=0
+        updateLamps(0)
         draw(0,1,1,1-amount,1)
         pieces.forEach(p=>{ p.mesh.visible=true })
       }
@@ -525,18 +606,19 @@ export function createScene(stage, onSelect, plan=null) {
       if (comparison < 1) settling = draw(comparison, 1, 1, 1, 0)
       if (comparison > 0) {
         const visible = pieces.map(p => p.mesh.visible)
+        photo.visible(false)
         pieces.forEach(p => { p.mesh.visible = false })
         if(accents)accents.visible=false
-        lamps[0].intensity = lamps[1].intensity = 0
+        updateLamps(0)
         settling = draw(0, comparison, 1, 1, 1)
         pieces.forEach((p,i) => { p.mesh.visible = visible[i] })
       }
     }
-    guide.project(camera, !shift && !flight, comparison)
+    guide.project(camera, !edit && !shift && !flight, comparison)
     if (showing) onArrival(count, subtotal)
     if (showing && entering && !flight) endShow(true)
     // Completar el muestreo también tras una compilación inicial lenta.
-    if (!pending && (settling || moving || held.size || now < until || flight || showing || shift)) pending = requestAnimationFrame(frame)
+    if (!pending && (settling || moving || steering || now < until || flight || showing || shift)) pending = requestAnimationFrame(frame)
   }
   function endShow(interior = false) {
     showing = false
@@ -564,139 +646,216 @@ export function createScene(stage, onSelect, plan=null) {
     // Una órbita breve permite leer los tres ambientes antes de bajar al estar.
     move('home', [0.31, 0.63, 0, -0.57, 0.79, 15.5], 2500)
   }
-  let pointer = null
   function interrupt() {
-    held.clear()
-    // Si el usuario detiene el vuelo antes de cruzar el techo, queda en
-    // planta y no intenta caminar desde una posición exterior.
-    if (flight?.upper && camera.position.y>=2.48) view='home'
-    flight = null
-    opening = null
-    if (showing) endShow()
+    if(!flight && !showing)return
+    // Si se interrumpe una entrada sobre el tejado, conservar la órbita.
+    if (flight?.upper) view=indoors(camera.position)?'inside':'home'
+    flight=null
+    canvas.style.opacity=''
+    opening=null
+    if(showing)endShow()
   }
-  function pick(e) {
-    const { left, top, width, height } = canvas.getBoundingClientRect()
-    if (comparison !== null && (e.clientX - left) / width < comparison) return
-    ray.setFromCamera(
-      { x: (2 * (e.clientX - left)) / width - 1, y: 1 - (2 * (e.clientY - top)) / height },
-      camera,
-    )
-    const hit = ray
-      .intersectObjects(
-        pieces.filter((p) => p.mesh.visible).map((p) => p.mesh),
-        true,
-      )
-      .find((h) => h.object.visible && h.object.material.name !== 'contact')
-    // Tampoco se puede elegir una pieza al otro lado de un muro opaco.
-    if (hit && e.type==='pointerup' && home.visible && !exploded) {
-      const blockers = []
-      home.traverseVisible(o=>{ if (o.isMesh && !o.material.transparent) blockers.push(o) })
-      ray.far = hit.distance-.002
-      const blocked = ray.intersectObjects(blockers,false).length > 0
-      ray.far = Infinity
-      if (blocked) return
-    }
-    let object = hit?.object
-    while (object && !object.userData.kind) object = object.parent
-    return object?.userData.kind
-  }
-  canvas.onpointerdown = (e) => {
-    interrupt()
-    pointer = { x: e.clientX, y: e.clientY, a: pose[3], b: pose[4], eye: camera.position.clone() }
-    canvas.setPointerCapture(e.pointerId)
-  }
-  let hover
-  canvas.onpointermove = (e) => {
-    if (!pointer) {
-      // Evitar varios recorridos de triángulos entre dos cuadros consecutivos.
-      const scheduled=hover
-      hover=e
-      if (!scheduled) requestAnimationFrame(()=>{
-        const event=hover
-        hover=null
-        if (!pointer && !flight && !held.size) canvas.style.cursor = pick(event) ? 'pointer' : 'grab'
-      })
-      return
-    }
-    const dx = e.clientX - pointer.x,
-      dy = e.clientY - pointer.y
-    if (Math.hypot(dx, dy) > 4) pointer.moved = true
-    if (pointer.moved) {
-      canvas.style.cursor = 'grabbing'
-      if ((Object.hasOwn(rooms,view) || view==='focus') && pose[5] < 5) {
-        pose[3] = pointer.a + dx * 0.005
-        pose[4] = clamp(pointer.b - dy * 0.004, -0.56, 0.85)
-        aim(pointer.eye)
-      } else {
-        pose[3] = pointer.a - dx * 0.006
-        pose[4] = clamp(pointer.b + dy * 0.006, 0.09, 1.51)
-      }
-      interact()
-    }
-  }
-  canvas.onpointerup = (e) => {
-    if (pointer && !pointer.moved) {
-      selected = pick(e)
-      if (selected) onSelect(selected)
-    }
-    pointer = null
-    canvas.style.cursor = 'grab'
-  }
-  canvas.onpointercancel = () => (pointer = null)
   function aim(eye) {
     const [, , , az, el, d] = pose
     pose[0] = eye.x - Math.sin(az) * Math.cos(el) * d
     pose[1] = eye.y - Math.sin(el) * d
     pose[2] = eye.z - Math.cos(az) * Math.cos(el) * d
   }
-  function step(amount) {
-    const eye = eyeAt(pose)
-    const x = eye.x - Math.sin(pose[3])*amount
-    const z = eye.z - Math.cos(pose[3])*amount
-    const barriers=clearances.length ? clearances : pieces
-    if (canVisit(x,z,barriers)) eye.set(x,eye.y,z)
-    else if (canVisit(x,eye.z,barriers)) eye.x=x
-    else if (canVisit(eye.x,z,barriers)) eye.z=z
-    aim(eye)
+  function cast({x,y}) {
+    const r=canvas.getBoundingClientRect()
+    if(!r.width || !r.height || comparison!==null && (x-r.left)/r.width<comparison)return false
+    ray.setFromCamera({x:2*(x-r.left)/r.width-1,y:1-2*(y-r.top)/r.height},edit?.plan?.camera ?? camera)
+    return true
   }
-  function rotate(angle) {
-    const eye = eyeAt(pose)
-    pose[3] += angle
-    aim(eye)
+  const ground=new T.Plane(vector(0,1,0),0)
+  function floor(p) {
+    return cast(p) && ray.ray.intersectPlane(ground,new T.Vector3())
   }
-  // La repetición del teclado varía por sistema operativo. Al mantener
-  // pulsada una flecha avanzamos en metros por segundo según el reloj 3D.
-  document.addEventListener('keydown', (e) => {
-    if (e.target.closest?.('input, textarea, select, [contenteditable]')) return
-    if (!Object.hasOwn(rooms,view) || flight || !e.key.startsWith('Arrow')) return
-    e.preventDefault()
-    if (!reduce && held.has(e.key)) return
-    if (!reduce) held.add(e.key)
-    const increment = reduce ? .105 : .038
-    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') step(e.key === 'ArrowUp' ? increment : -increment)
-    else rotate((e.key === 'ArrowLeft' ? 1 : -1) * (reduce ? .058 : .026))
-    invalidate()
-  })
-  document.addEventListener('keyup', e => held.delete(e.key))
-  window.addEventListener('blur', () => held.clear())
+  function obstructed(distance) {
+    if(!home.visible || exploded)return false
+    const blockers=[]
+    home.traverseVisible(o=>{if(o.isMesh && !o.material.transparent)blockers.push(o)})
+    ray.far=distance
+    const blocked=ray.intersectObjects(blockers,false).length>0
+    ray.far=Infinity
+    return blocked
+  }
+  function pick(e) {
+    if(!cast({x:e.clientX,y:e.clientY}))return
+    const targets=pieces.filter(p=>p.mesh.visible).map(p=>p.mesh)
+    for(const mesh of photo.meshes())if(mesh.visible)targets.push(mesh)
+    const hit=ray.intersectObjects(targets,true).find(h=>h.object.visible && h.object.material.name!=='contact')
+    if(!hit)return
+    if(e.type==='pointerup' && obstructed(hit.distance-.002))return
+    let object=hit.object
+    while(object && object.userData.photoIndex==null && !object.userData.kind)object=object.parent
+    if(object?.userData.photoIndex!=null)return {photo:true,photoIndex:object.userData.photoIndex}
+    const kind=object?.userData.kind
+    if(kind)return {kind,slot:pieces.find(p=>p.mesh===object)?.slot}
+  }
+
+  function pointFeedback(p,ok) {
+    const ring=document.createElement('span')
+    const bounds=stage.getBoundingClientRect()
+    ring.className='walk-point'+(ok?'':' blocked')
+    ring.style.left=p.x-bounds.left+'px'
+    ring.style.top=p.y-bounds.top+'px'
+    stage.append(ring)
+    ring.animate([{opacity:1},{opacity:0}],{duration:reduce?130:360,fill:'forwards'}).onfinish=()=>ring.remove()
+  }
+  function walkTo(p) {
+    if(exploded || comparison!==null || studio || view==='deliveries')return
+    const hit=floor(p)
+    if(!hit || !walk.canStand(hit.x,hit.z,barriers()) ||
+      obstructed(hit.distanceTo(camera.position)-.085))return pointFeedback(p,false)
+    const start=eyeAt(pose),enter=!interior()
+    const eye=hit.clone().setY(eyeHeight)
+    let az=pose[3],elevation=.18
+    if (enter) {
+      // Al entrar desde arriba se mira hacia el espacio libre de la pieza.
+      const room=plan && spaces(plan).rooms.find(r=>inSpace(r,hit.x,hit.z))
+      const contained=p=>room && inSpace(room,p.x,p.z)
+      const distance=p=>Math.hypot(hit.x-p.x,hit.z-p.z)
+      // En una pieza compartida, mirar al conjunto principal. Evitar
+      // encuadrar la pared cuando el usuario toca junto a un escritorio.
+      const targets=barriers().map(piece=>piece.place).filter(p=>contained(p) &&
+        ['bed','desk','dining','sofa','washer','counter'].includes(p.kind) && distance(p)>.62)
+      const score=p=>distance(p)+(p.kind==='desk' && room.type==='bedroom' ? 2 : 0)
+      const nearest=targets.sort((a,b)=>score(a)-score(b))[0]
+      const center=nearest || room || (plan ? {x:0,z:0} : {x:hit.x<-.8?-2.3:1.65,z:hit.z<-.6?-1.28:1.05})
+      if(distance(center)>.08)az=Math.atan2(hit.x-center.x,hit.z-center.z)
+      else az=0
+      elevation=clamp(Math.atan2(eyeHeight-.8,distance(center)),.18,.51)
+    } else {
+      const toward=Math.atan2(start.x-hit.x,start.z-hit.z)
+      az+=Math.atan2(Math.sin(toward-az),Math.cos(toward-az))*.65
+    }
+    const d=2.8
+    const destination=[eye.x-Math.sin(az)*Math.cos(elevation)*d,eye.y-Math.sin(elevation)*d,
+      eye.z-Math.cos(az)*Math.cos(elevation)*d,az,elevation,d]
+    if(onWalk(eye.x,eye.z,true)===false)return
+    pointFeedback(p,true)
+    move('inside',destination,enter?960:clamp(start.distanceTo(eye)*445,340,1900))
+  }
+  function walkBy(forward,side,turn) {
+    if(!interior())return
+    const eye=eyeAt(pose)
+    pose[3]+=turn
+    if(!forward && !side)return aim(eye)
+    const sa=Math.sin(pose[3]),ca=Math.cos(pose[3])
+    const next=walk.slide(eye,side*ca-forward*sa,-side*sa-forward*ca,barriers())
+    const travel=next.distanceTo(eye)
+    if(travel) {
+      next.y=T.MathUtils.lerp(eye.y,eyeHeight,1-Math.exp(-travel*3))
+      if(!edit)onWalk(next.x,next.z,false)
+    }
+    aim(next)
+  }
+  function rotate(dx,dy) {
+    if(edit?.plan)return edit.plan.pan(dx,dy)
+    const rads=clamp(2.8/Math.min(width,height),.0025,.0075)/Math.max(1,camera.zoom)
+    if(interior()) {
+      const eye=eyeAt(pose)
+      pose[3]+=dx*rads
+      pose[4]=clamp(pose[4]-dy*rads,-1.04,1.3)
+      aim(eye)
+    } else {
+      pose[3]-=dx*rads*1.32
+      pose[4]=clamp(pose[4]+dy*rads,.17,1.51)
+    }
+  }
+  function translate(dx,dz) {
+    const w=plan?.width || 7.7,h=plan?.depth || 5.6
+    pose[0]=clamp(pose[0]+dx,-w/2,w/2)
+    pose[2]=clamp(pose[2]+dz,-h/2,h/2)
+  }
+  function pan(dx,dy,p) {
+    if(edit?.plan)return edit.plan.pan(dx,dy)
+    const before=floor({x:p.x-dx,y:p.y-dy}),after=floor(p)
+    if(before && after)translate(before.x-after.x,before.z-after.z)
+  }
+  function magnify(factor,p) {
+    if(edit?.plan)return edit.plan.zoom(factor,p)
+    const next=clamp(manualZoom/factor,interior() ? .75 : .8,interior()?2.45:5)
+    if(p && view==='home') {
+      // Conservar bajo el puntero el mismo punto del suelo al acercarse.
+      const hit=floor(p),fraction=1-manualZoom/next
+      const bounds=canvas.getBoundingClientRect()
+      const center=floor({x:bounds.left+bounds.width/2+offset,y:bounds.top+bounds.height/2+offsetY})
+      if(hit && center)translate((hit.x-center.x)*fraction,(hit.z-center.z)*fraction)
+    }
+    manualZoom=next
+  }
   function zoom(factor) {
     interrupt()
-    if (view==='focus') {
-      const eye = eyeAt(pose)
-      pose[5] = clamp(pose[5] / factor,1.15,4.9)
-      aim(eye)
-    } else if (Object.hasOwn(rooms,view)) step(-clamp(Math.log(factor)*1.19,-.16,.16))
-    else pose[5] = clamp(pose[5] * factor, 1.34, 23)
-    interact()
+    controls.zoom(Math.log(factor))
   }
-  canvas.onwheel = (e) => {
-    e.preventDefault()
-    zoom(Math.exp(e.deltaY * 0.00085))
-  }
+  const controls=cameraControls(canvas,{
+    reduced:()=>reduce,interact,interrupt,rotate,pan,walk:walkBy,zoom:magnify,edit:()=>edit,
+    locked:()=>!!studio || !!(edit && flight?.upper) || document.body.hasAttribute('data-photo-applying'),
+    canPan:()=>!!edit?.plan || !edit && view==='home',
+    canWalk:()=>!edit?.plan && interior() && !flight?.upper && !exploded && !showing && comparison===null,
+    cursor(e) {
+      if(edit)return edit.cursor({x:e.clientX,y:e.clientY},e)
+      return !flight && !steering && pick(e)?'pointer':'grab'
+    },
+    tap(e) {
+      const p={x:e.clientX,y:e.clientY}
+      if(edit)return edit.tap(p,e)
+      const hit=pick(e)
+      if(hit?.photo)selectPhoto?.(null,hit.photoIndex)
+      else if(hit)onSelect(hit.kind,hit.slot)
+      else walkTo(p)
+    }
+  })
   resize(stage.clientWidth, stage.clientHeight)
   invalidate()
   return {
     display,
+    prepareAlternatives,
+    photoModel:photo.current,
+    photoEntries:photo.entries,
+    plantReserve:()=>accents?.userData.reserve,
+    showPhotoRoom(p=photo.current()?.place) {
+      if(p)onWalk(p.x,p.z,true)
+    },
+    onPhotoSelect(callback) {
+      selectPhoto=callback
+      return ()=>{if(selectPhoto===callback)selectPhoto=null}
+    },
+    beginFurnitureEdit(state,index,onChange,frameAsset,photoIndex=0) {
+      const piece=index==null?null:pieces.find(p=>p.index===index)
+      if(edit || (index==null ? !photo.dimensions(photoIndex) : !piece))return
+      const previous={view,pose:[...pose],zoom:manualZoom}
+      const resetCamera=()=>{controls.reset();interrupt()}
+      resetCamera()
+      // Durante la edición el puntero intersecta el suelo infinito. Al caminar
+      // se mantienen las comprobaciones de muros y obstáculos de la visita.
+      edit=editView({stage,scene,state,camera,index,piece,photo,photoIndex,reserve:accents?.userData.reserve,
+        frameAsset,resetCamera,floor,interact,onChange,reduced:()=>reduce,
+        hitMesh(p,mesh) {
+          return cast(p) && ray.intersectObject(mesh,true).some(hit=>
+            hit.object.visible && hit.object.material.name!=='contact')
+        },
+        behindWall(t) {
+          const center=vector(t.x,t.height/200,t.z)
+          ray.set(camera.position,center.clone().sub(camera.position).normalize())
+          return obstructed(center.distanceTo(camera.position)-.01)
+        },
+        finish(cancel) {
+          edit=null
+          controls.reset()
+          stage.dispatchEvent(new Event('photoeditend'))
+          if(cancel){
+            move(previous.view,previous.pose,420)
+            manualZoom=previous.zoom
+          }
+          invalidate()
+        }
+      })
+      edit.controls.focus()
+      return edit.controls
+    },
     solar(point) {
       night = render.solar(point)
       sunRevision++
@@ -729,6 +888,7 @@ export function createScene(stage, onSelect, plan=null) {
     zoom,
     skip() {
       const wasShowing = showing
+      controls.reset()
       interrupt()
       if (wasShowing) move('home', views.home, 0)
     },
@@ -753,14 +913,24 @@ export function createScene(stage, onSelect, plan=null) {
       comparison = ratio == null ? null : clamp(ratio, 0, 1)
       invalidate(75)
     },
-    align(px, py = 0) {
+    align(px, py = 0, zoom = null) {
       desired = px
       desiredY = py
+      framingZoom = zoom
       invalidate()
     },
     motion(value) {
       reduce = value
-      if (value) interrupt()
+      if (value) {
+        if(flight) {
+          pose=flight.to
+          flight=null
+          canvas.style.opacity=''
+        }
+        controls.reset()
+        interrupt()
+        invalidate()
+      }
     },
     get reduced() {
       return reduce

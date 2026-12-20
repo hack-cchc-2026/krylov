@@ -42,19 +42,6 @@ main:has(.workspace) {width:min(1460px,100% - 2 * var(--page-edge,var(--edge)));
 .workspace .unit-box>button[data-count] svg {width:17px;height:17px}
 .workspace .unit-box>button[data-count]:not(:disabled):hover {background:#e9efe9}
 .workspace .unit-box>button:disabled {opacity:.4}
-.workspace .segments {
-  display:flex;justify-content:space-between;gap:12px;
-  border:none;border-radius:0;border-bottom:1px solid var(--line);
-  padding:0;margin:calc(var(--section) * .65) 0 var(--section);background:none;
-}
-.workspace .segments button {
-  margin-bottom:-1px;background:none;box-shadow:none;border-radius:0;
-  border-bottom:2px solid transparent;color:var(--muted);
-  padding:9px 1px 12px;gap:8px;min-height:42px;font-size:14px;
-}
-.workspace .segments button[aria-pressed=true] {color:var(--ink);border-color:var(--copper);font-weight:660}
-.workspace .segments button:hover {color:var(--copper)}
-.workspace .segments button[aria-pressed=true] svg {color:var(--copper)}
 .workspace .distribution label {display:flex;justify-content:space-between;gap:6px;align-items:center;width:100%}
 .distribution label span {font-size:12px;font-weight:630;color:var(--muted);max-width:53%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 button[data-layout-open] {display:flex;width:100%;justify-content:start;gap:0;position:relative;font-size:14px;min-width:0}
@@ -128,7 +115,6 @@ button[data-layout-open]:hover span {color:var(--copper)}
   .workspace .heading h1,.workspace:has(.drawing) .heading h1 {font-size:clamp(36px,6.7vh,48px)}
   .workspace .heading .kicker {font-size:10px;margin-bottom:5px}
   .workspace .unit-field>label {margin-bottom:4px;font-size:12px}
-  .workspace .segments button {padding:6px 0 8px;font-size:13px;min-height:36px}
   .workspace .plan-tools .upload {padding-block:8px}
   .workspace .bottom .primary {min-height:42px;padding-block:9px}
   .workspace .note {margin:9px 0 0;font-size:11px}
@@ -142,8 +128,6 @@ button[data-layout-open]:hover span {color:var(--copper)}
   body:has(.workspace) {--edge:26px}
   main:has(.workspace) {width:calc(100% - 2 * var(--edge))}
   .workspace,.workspace:has(.drawing) {grid-template-columns:.92fr 1.08fr;column-gap:30px;--gap:10px}
-  .workspace .segments {gap:16px}
-  .workspace .segments button {font-size:12px}
   .workspace .plan-tools {padding-inline:11px}
   .workspace .plan-tools .upload {gap:8px}
   .workspace .plan-tools [data-action=example] {padding-inline:7px}
@@ -163,11 +147,6 @@ button[data-layout-open]:hover span {color:var(--copper)}
   .workspace .visual,.workspace .visual.drawing {position:relative;top:auto;width:100%;margin:var(--section) 0 0;order:2}
   .workspace .visual:not(.drawing) {height:clamp(178px,24vh,265px)}
   .workspace .visual.drawing {height:clamp(418px,68dvh,565px)}
-  .workspace[data-mode=csv] .visual {order:5}
-  .workspace .visual:has(.csv-preview) {height:auto;min-height:245px}
-  .workspace .csv .drop {min-height:clamp(105px,18svh,154px);margin-bottom:4px;padding:10px}
-  .workspace .csv .drop strong {font-size:14px}
-  .workspace .csv-preview {gap:17px}
   .workspace .visual .graphic {display:grid;grid-template-columns:42% 58%;grid-template-rows:1fr auto;gap:4px;align-items:start;padding:14px}
   .workspace .visual .tower {grid-column:2;grid-row:1/3;margin:0 -12px 0 -6px;width:auto;align-self:stretch;height:auto;mask-image:none}
   .workspace .graphic .tally {grid-column:1;flex-direction:column;align-items:start;border:0;padding:0;gap:6px}
@@ -183,8 +162,6 @@ button[data-layout-open]:hover span {color:var(--copper)}
   .workspace .note {order:4;margin:10px 0}
   .workspace .grid.three {gap:7px}
   .workspace .grid.three label {font-size:11px}
-  .workspace .segments {gap:0;justify-content:space-between}
-  .workspace .segments button {font-size:12.5px;gap:6px}
   .workspace .grid.essentials {grid-template-columns:.72fr 1.28fr}
   .workspace .unit-field>label {font-size:12px}
   .workspace .unit-box>input:not([type=number]) {padding-inline:10px;font-size:16px}
@@ -200,7 +177,6 @@ button[data-layout-open]:hover span {color:var(--copper)}
   .workspace .bottom .open {padding-inline:12px;flex:none}
 }
 @media(max-width:430px){
-  .workspace .segments button svg {width:15px}
   .workspace .unit-box>input:not([type=number]) {padding:0 7px}
   .workspace .unit-box>.show-list {width:22px;margin-right:3px}
   .workspace .unit-box>button[data-count] {width:26%;margin:0}
@@ -216,7 +192,7 @@ button[data-layout-open]:hover span {color:var(--copper)}
   .presets button {font-size:12px;padding-inline:5px}
 }
 @media(max-width:365px){
-  .workspace .segments button svg,.workspace .unit-box>svg {display:none}
+  .workspace .unit-box>svg {display:none}
   .workspace .grid.three label {font-size:10px}
   .workspace .grid.three {grid-template-columns:1fr 1fr 1.2fr}
   .distribution-editor .layout-save .primary {gap:4px;padding-inline:8px;font-size:12px}
@@ -237,30 +213,21 @@ button[data-layout-open]:hover span {color:var(--copper)}
   .workspace .visual .mast h2 {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 }
 @media (max-width:830px) and (max-height:835px), (min-width:431px) and (max-width:830px) and (max-height:915px) {
-  .workspace .visual:not(.drawing):not(:has(.csv-preview)) {order:5}
+  .workspace .visual:not(.drawing) {order:5}
 }
 @media (max-width:830px) and (max-height:675px) {
   body:has(.workspace) {--frame:14px}
   .workspace,.workspace:has(.drawing) {--section:12px;--field-height:44px}
   .workspace .heading {margin-bottom:12px}
-  .workspace .segments button {padding-block:7px}
   .workspace .plan-tools .upload {padding-block:9px}
-  .workspace .csv .drop {min-height:90px;gap:4px;padding:7px}
 }
 
-.workspace .csv-actions {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 16px}
-.workspace .csv-actions :is(a,button) {min-height:38px;font-size:13px;gap:6px}
-.workspace .csv-actions button {color:var(--muted)}
-.workspace .csv-actions button:hover {color:var(--copper)}
-.workspace .csv-actions svg {width:17px}
 .workspace .bottom .save-open {min-width:0;justify-content:center;min-height:44px;font-size:13px;gap:6px}
 .workspace .bottom .save-open svg {width:16px}
 .workspace .bottom:has(.save-open) .primary {min-width:0;flex:0 1 50%}
 @media(max-width:490px) {
   .workspace .bottom:has(.save-open) {flex-direction:column;gap:6px}
   .workspace .bottom:has(.save-open) button {width:100%;flex:auto}
-  .workspace .csv-actions {gap:4px 9px}
-  .workspace .csv-actions :is(a,button) {font-size:12px}
 }
 /* El plano ocupa más de una pantalla en vertical. Mantener accesible
    la revisión mientras se inspeccionan los muros o la maqueta. */
@@ -278,6 +245,5 @@ button[data-layout-open]:hover span {color:var(--copper)}
 @media(max-width:365px) and (max-height:640px), (max-width:830px) and (max-height:610px) {
   .workspace,.workspace:has(.drawing) {--section:9px;--field-height:42px}
   .workspace .heading {margin-bottom:9px}
-  .workspace .segments button {padding-block:5px;min-height:34px}
   .workspace .plan-tools .upload {padding-block:7px}
 }

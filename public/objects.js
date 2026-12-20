@@ -1,7 +1,8 @@
-import { T as THREE, background } from './mesh-runtime.js'
+import { T as THREE, background, mergeParts } from './mesh-runtime.js'
 import { footprint, contactMaterial } from './contact.js'
+import { rosenBed, recliner, cabinet, catalogChair, catalogTable, writingDesk, panelFinish } from './catalog-shapes.js'
 import { marketStyles } from './styles.js'
-const { dressFabric, dressCarpet } = background ? {} : await import('./yarn.js')
+const textiles = background ? {} : import('./yarn.js')
 
 const { PI, sin, cos, abs, pow, max, min } = Math
 const axis = [-1, 1]
@@ -15,7 +16,10 @@ const cache = new Map()
 const maps = {}
 if (typeof document !== 'undefined') {
   const loader = new THREE.TextureLoader()
-  const wood = import('./envelope.js')
+  const wood = import('./envelope.js').then(async ({maps,loadMap})=>{
+    await Promise.all([loadMap('oak'),loadMap('oak-normal')])
+    return maps
+  })
   await Promise.all(['linen','linen-normal'].map(async id => {
     try {
       const map = await loader.loadAsync('/finishes/'+id+'.webp')
@@ -28,10 +32,12 @@ if (typeof document !== 'undefined') {
     }
   }))
   // El roble se comparte con la cocina, incluida su copia residente en GPU.
-  const {maps: finishes} = await wood
+  const finishes = await wood
   if (finishes.oak.image.width > 1) maps.oak = finishes.oak
   if (finishes['oak-normal'].image.width > 1) maps['oak-normal'] = finishes['oak-normal']
 }
+
+const { dressFabric, dressCarpet } = await textiles
 
 // El pelo se acumula en pequeños mechones. Hay hilos de distinto grosor y
 // color, y el tinte pierde intensidad hacia los bordes del dibujo.
@@ -48,6 +54,9 @@ function texture(kind) {
     let c
     if (kind === 'steel') {
       c = 221 + grain[x]*.62 + 8*cos(5*a+sin(b)) + random()*24
+    } else if (kind==='flat' || kind==='jute') {
+      // Las MORUM son lisas y LOHALS conserva un trenzado más grueso.
+      c=211+grain[y]*.53+random()*52+(kind==='jute' ? 25*cos(a*67+sin(43*b)*2) : 12*cos(b*118))
     } else if (kind === 'pile' || kind === 'felt') {
       const l = (x + 2*sin(b*2)+3*random())/n
       const r = (y + 1.4*sin(a*3)+3*random())/n
@@ -95,7 +104,8 @@ function surface(type,prepared) {
       }
       options.roughness = textile ? .94 : .49
     }
-    if (type === 'pile' || type === 'felt' || type === 'stone') {
+    const carpet=['pile','felt','flat','jute'].includes(type)
+    if (carpet || type === 'stone') {
       options.map = pattern(prepared || texture(type))
       options.bumpMap = options.map
       options.bumpScale = type === 'stone' ? .00037 : .00178
@@ -111,6 +121,7 @@ function surface(type,prepared) {
     if (type === 'smoke') Object.assign(options,{
       metalness:.12, roughness:.093, transparent:true, opacity:.53, depthWrite:false,
     })
+    if (type === 'hide') options.roughness=.43
     if (type === 'enamel') Object.assign(options,{ metalness:.13, roughness:.245 })
     if (type.startsWith('panel:') && typeof document !== 'undefined') {
       options.map = appliancePanel(type.slice(6))
@@ -129,7 +140,7 @@ function surface(type,prepared) {
     if (type === 'cloth') options.side = THREE.DoubleSide
     const mat = new THREE.MeshStandardMaterial(options)
     if (!background && textile && options.map) dressFabric(mat)
-    if (!background && (type === 'pile' || type === 'felt')) dressCarpet(mat)
+    if (!background && carpet) dressCarpet(mat)
     mat.name = type
     cache.set(type,mat)
   }
@@ -165,7 +176,8 @@ function rounded(w,h,d,r,soft,tufted=false) {
     }
     if (tufted && v.z>0) {
       // La tensión del botón deforma la tela y su normal a la vez.
-      const dx = v.x
+      const pitch=w/Number(tufted)
+      const dx = v.x-pitch*(Math.floor(v.x/pitch+Number(tufted)/2)+.5-Number(tufted)/2)
       const fall = .036*Math.exp(-(dx*dx + v.y*v.y)/.0042)
       v.z -= fall
       t.x -= 2*dx*fall/.0042
@@ -181,37 +193,6 @@ function rounded(w,h,d,r,soft,tufted=false) {
   return g
 }
 
-// Todas las piezas del taller tienen los mismos atributos indexados.
-// Reservar una sola vez evita convertir los índices en listas de JS y
-// permite al taller funcionar fuera de la ventana, sin utilidades del DOM.
-function mergeParts(parts) {
-  const geometry = new THREE.BufferGeometry()
-  const count = parts.reduce((n,g)=>n+g.attributes.position.count,0)
-  const indexCount = parts.reduce((n,g)=>n+g.index.count,0)
-  const indices = count >= 65535 ? new Uint32Array(indexCount) : new Uint16Array(indexCount)
-  for (const [name,source] of Object.entries(parts[0].attributes)) {
-    const values = new Float32Array(count*source.itemSize)
-    let start = 0
-    for(const g of parts) {
-      const array = g.attributes[name].array
-      values.set(array,start)
-      start+=array.length
-    }
-    geometry.setAttribute(name,new THREE.BufferAttribute(values,source.itemSize))
-  }
-  let vertex=0, offset=0
-  const accents=[]
-  for(const g of parts) {
-    const ids=g.index.array
-    for(let i=0;i<ids.length;i++) indices[offset++]=ids[i]+vertex
-    if (g.userData.dye) accents.push({vertex,dye:g.userData.dye})
-    vertex+=g.attributes.position.count
-  }
-  geometry.setIndex(new THREE.BufferAttribute(indices,1))
-  if (accents.length) geometry.userData.accents=accents
-  return geometry
-}
-
 // Registrar el origen del tinte permite cambiar los acentos de la funda,
 // el pie de cama y los flecos sin reconstruir la tapicería ni sus pliegues.
 // El cero conserva el tono del SKU. Las tres primeras posiciones siguen
@@ -223,8 +204,15 @@ function accent(value,slot) {
   return color
 }
 
+// En una comparación manda la paleta de la visita, nunca la variante de la cama.
+function accentPalette(style,kind) {
+  if (kind==='bed' && style==='clay') return [ivory,sand,clay]
+  if (kind==='bed' && style==='olive') return [ivory,sand,olive]
+  return !['natural','clay','olive'].includes(style) && marketStyles[style]?.palette
+}
+
 export function setTextiles(group,style) {
-  const palette=!['natural','clay','olive'].includes(style) && marketStyles[style]?.palette
+  const palette=accentPalette(style,group.userData.kind)
   const colors=palette && palette.map(value=>new THREE.Color(value))
   if(colors)colors.push(
     colors[1].clone().multiplyScalar(.55),
@@ -289,8 +277,8 @@ function workshop() {
     if (!batches.has(type)) batches.set(type,[])
     batches.get(type).push(g)
   }
-  function box(x,y,z,w,h,d,r,color,type='timber',rx,ry,rz,tufted=false) {
-    add(rounded(w,h,d,r,type==='weave' && min(w,h,d)>.012,tufted),color,type,x,y,z,rx,ry,rz)
+  function box(x,y,z,w,h,d,r,color,type=panelFinish(color),rx,ry,rz,tufted=false) {
+    add(rounded(w,h,d,r,(type==='weave' || type==='hide') && min(w,h,d)>.012,tufted),color,type,x,y,z,rx,ry,rz)
   }
   function turned(x,y,z,top,bottom,h,color,type='timber',scale=1,rx=0,rz=0) {
     const g = new THREE.CylinderGeometry(top,bottom,h,top+bottom>.56 ? 80 : top+bottom>.25 ? 48 : 18)
@@ -549,39 +537,52 @@ function upholstery(add,x,y,z,w,h,d,r,color,mode,tilt=0,variant=0) {
 // Los tonos aproximan la descripción de cada tapiz. Los cambios de estilo
 // siguen afectando los cojines y la manta, sin teñir el mueble elegido.
 const upholsteryTones = {
+  148354664:0x305b50,133461994:0xb6ab97,132851667:0x994327,132817846:0x994327,
   // Mira y Manet
-  3026:0xc9c5be,3027:0xdac7ad,3025:0x486681,3019:0x505055,2949:0x9e8875,2950:0x303f60,
+  3026:0x918f8b,3027:0xd9baa7,3025:0x526675,3019:0x505055,2949:0x6d5547,2950:0x2e4053,
   // Dalí
-  2970:0xe7e3dd,2969:0x72462d,2971:0x252324,3023:0xb07748,
-  // Lousiana, Talcan, VYS, Moka, Lemuy y Archie
-  121179:0x845032,112521:0x604231,106377:0xcdbba2,2985:0x684334,3849:0x594239,3838:0x77553b,
+  2970:0xe7e3dd,2969:0x53312a,2971:0x252324,3023:0xb07748,
+  121179:0xb8805f,
   // Zagreb y Onis
-  2005127:0x474748,2005126:0x999a99,
+  2005127:0x514e4e,2005126:0xb0afaf,
 }
-const threeSeats = new Set(['132851667','2005126','2005127'])
+const threeSeats = new Set(['132851667','2005126'])
 function sofa({box,turned,rail,pillow,add},w,h,d,v,wood,sku,textiles) {
+  if (recliner({box,turned},w,h,d,sku)) return
+  const dali = ['2970','2969','2971','3023'].includes(sku)
+  const mira = ['3026','3027','3025'].includes(sku)
+  const rosen = mira || dali || ['3019','2949','2950'].includes(sku)
+  const galicia = sku==='132851667' || sku==='132817846'
+  const anita = sku==='133461994', green = sku==='148354664'
+  const slim = sku==='2005127' || sku==='121179'
+  const cover = dali ? 'hide' : 'weave'
   const kivik = sku==='194.828.19' || sku==='094.405.99'
   const ektorp = sku==='395.090.16', ekholma = sku==='595.355.90'
-  const fabric = ektorp ? 0x99aa99 : ekholma ? 0x712e3a : upholsteryTones[sku] ?? [linen,clay,olive,0x94958f][v]
-  const leg = kivik ? .045 : v===1 ? .15 : v===2 ? .025 : .065
-  const side = kivik ? .25 : ektorp ? .24 : v===2 ? .194 : v===1 ? .116 : .15
-  const count = sku ? (threeSeats.has(sku) ? 3 : 2) : v===2 ? 1 : v===1 ? 3 : 2
+  const fabric = ektorp ? 0xa2aa91 : ekholma ? 0x813c42 : upholsteryTones[sku] ?? [linen,clay,olive,0x94958f][v]
+  const leg = galicia || rosen || ektorp ? .045 : slim ? .152 : green ? .118 : kivik ? .045 : v===1 ? .15 : v===2 ? .025 : .065
+  const side = slim ? .09 : rosen ? .176 : galicia ? .161 : kivik ? .25 : ektorp ? .24 : v===2 ? .194 : v===1 ? .116 : .15
+  const count = green || anita ? 1 : sku ? (threeSeats.has(sku) ? 3 : 2) : v===2 ? 1 : v===1 ? 3 : 2
   const span = w-2*side, unit = span/count
   for (const i of axis) for (const j of axis) {
     const x = i*(w*.5-.12), z = j*(d*.5-.115)
-    turned(x,leg/2,z,.042,v===1 ? .021 : .029,leg,wood)
-    if (v===1) turned(x,.022,z,.027,.022,.044,brass,'metal')
+    turned(x,leg/2,z,slim ? .015 : .042,slim ? .011 : v===1 ? .021 : .029,leg,slim || rosen ? ink : wood)
+    if (v===1 && !sku) turned(x,.022,z,.027,.022,.044,brass,'metal')
   }
   box(0,leg+.014,0,w-.137,.038,d-.13,.014,wood)
-  box(0,(leg+.282)/2,0,span+.063,.286-leg,d-.047,.037,fabric,'weave')
-  box(0,.50,-d*.5+.089,w-.035,v===2 ? .63 : .49,.162,.077,fabric,'weave',-.075)
+  box(0,(leg+.282)/2,0,span+.063,.286-leg,d-.047,.037,fabric,cover)
+  box(0,.50,-d*.5+.089,w-.035,v===2 ? .63 : .49,.162,.077,fabric,cover,-.075)
   for (const i of axis) {
-    const arm = kivik ? .545 : v===2 ? .69 : v===1 ? .537 : .59
-    upholstery(add,i*(w-side)/2,(leg+arm)/2,0,side,arm-leg,d-.016,v===2 ? .095 : .053,fabric,v===2 ? 'curve' : 'arm')
+    const arm = green ? .595 : rosen || slim ? .635 : kivik ? .545 : v===2 ? .69 : v===1 ? .537 : .59
+    if (galicia || ektorp) {
+      box(i*(w-side)/2,.295,0,side,.50,d-.016,.044,fabric,cover)
+      turned(i*(w-side)/2,.536,0,.099,.099,d-.023,fabric,cover,1,PI/2)
+    } else if (dali) box(i*(w-side)/2,(leg+arm)/2,0,side,arm-leg,d-.016,.045,fabric,cover)
+    else upholstery(add,i*(w-side)/2,(leg+arm)/2,0,side,arm-leg,d-.016,v===2 ? .095 : .053,fabric,v===2 ? 'curve' : 'arm')
   }
   for (let i=0; i<count; i++) {
     const x = (i-(count-1)/2)*unit
-    upholstery(add,x,.369,.076,unit+.008,.16,d-.153,.04,fabric,'seat',0,v)
+    if (dali) box(x,.369,.076,unit-.002,.16,d-.153,.039,fabric,cover)
+    else upholstery(add,x,.369,.076,unit+.008,.16,d-.153,.04,fabric,'seat',0,v)
     for (const sign of axis) {
       const points = []
       for (let j=0; j<=32; j++) {
@@ -591,16 +592,21 @@ function sofa({box,turned,rail,pillow,add},w,h,d,v,wood,sku,textiles) {
       rail(points,.0017,new THREE.Color(fabric).multiplyScalar(.62),'weave')
     }
   }
-  const panels = v===2 && !ektorp ? 11 : count
+  const panels = anita ? 2 : !sku && v===2 ? 11 : count
   for (let i=0; i<panels; i++) {
     const x = (i-(panels-1)/2)*span/panels
     const y = (h+.388)/2, z = -d*.5+.237, width = span/panels-.003
-    if (v===0 || v===3 || ektorp || ekholma) upholstery(add,x,y+.016,z,width+.006,h-.421,.196,.054,fabric,'back',-.195+.032*x)
-    else if (v===2) box(x,y,z+abs(x)**4*.24,width+.018,h-.373,.196,.037,fabric,'weave',-.16,-x*.13)
-    else box(x,y,z,width,h-.38,.196,.043,fabric,'weave',-.19,0,0,true)
-    if (v===1 && !ekholma) turned(x,y+.083*sin(.19),z+.088*cos(.19),.018,.019,.023,upholsteryTones[sku] ?? 0x864127,'weave',1,PI/2-.19)
+    if (dali || mira || green) {
+      box(x,y,z,width,h-.38,.196,.057,fabric,cover,-.16,0,0,green ? 5 : 2)
+      if (green) for (let j=-2;j<=2;j++) turned(j*width*.166,y,z+.096,.014,.014,.012,0x173d35,cover,1,PI/2)
+    } else if (v===0 || rosen || slim || galicia || v===3 || ektorp || ekholma) upholstery(add,x,y+.016,z,width+.006,h-.421,.196,.054,fabric,'back',-.195+.032*x)
+    else if (v===2) box(x,y,z+abs(x)**4*.24,width+.018,h-.373,.196,.037,fabric,cover,-.16,-x*.13)
+    else box(x,y,z,width,h-.38,.196,.043,fabric,cover,-.19,0,0,true)
+    if (v===1 && !sku) turned(x,y+.083*sin(.19),z+.088*cos(.19),.018,.019,.023,0x864127,'weave',1,PI/2-.19)
   }
-  if(v===0) throwCloth(add,w,d,textiles?.[1])
+  if (ektorp) box(0,.151,0,w,.285,d,.029,fabric,'weave')
+  if(rosen || slim || sku==='2005126') return
+  if(v===0 && !anita) throwCloth(add,w,d,textiles?.[1])
   const small = textiles?.[2] ?? accent(v===2 || v===1 ? linen : clay,dyeSlot.accent)
   for (const i of axis) {
     const compact = i===1 && v!==0
@@ -617,7 +623,7 @@ function sofa({box,turned,rail,pillow,add},w,h,d,v,wood,sku,textiles) {
 // el colchón conserva sus medidas. La plantilla no se sube a la GPU.
 const bedLayers = new Map()
 function bedding({add},w,d,blanket) {
-  const drop = .333
+  const drop = .178
   const span = w/2-.09
   // Cada pliegue tiene dos pendientes de distinta inclinación y un origen
   // distinto. Las pinzas cortas se abren en abanico junto a las almohadas.
@@ -700,9 +706,9 @@ function bedding({add},w,d,blanket) {
       const loft = height(x,z) + extra + fold - (runner ? .009*abs(2*v-1)**6*(1-side) : 0)
       uv.setXY(i, x + Math.sign(u)*side*drop,z + foot*drop)
       p.setXYZ(i,
-        x+Math.sign(u)*(width*sin(side*PI/2)+ripples*side+.057*corner-.046*tuck),
+        x+Math.sign(u)*(width*sin(side*PI/2)+ripples*side+.026*corner-.029*tuck),
         loft-fall*drape-.042*corner-.014*tuck,
-        z+(.068+extra)*sin(foot*PI/2)+fan*foot+.047*corner-.04*tuck
+        z+(.068+extra)*sin(foot*PI/2)+fan*foot+.024*corner-.026*tuck
       )
       const nearPillow = Math.exp(-(((z+.528+.12*x*x)/.196)**2))
       const bolster=Math.exp(-(((z+.394)/.135)**2+(x/.29)**4))
@@ -749,21 +755,12 @@ function bedding({add},w,d,blanket) {
 }
 
 function bed(m,w,h,d,v,wood,sku) {
+  if (rosenBed(m,w,h,d,sku)) return
   const {box,turned} = m
   const frame = v<2 ? wood : v===2 ? clay : 0x6a777d
   const finish = v<2 ? 'timber' : 'weave'
   for (const i of axis) for (const j of axis) {
     turned(i*(w*.5-.135),.07,j*(d*.5-.14),.045,.034,.14,wood)
-  }
-  // En las camas europeas del catálogo chileno se cotizan la base
-  // y el colchón. El respaldo no forma parte de este conjunto.
-  if (sku) {
-    const base = h-.245, sections = sku==='16023401' ? 1 : 2
-    for (let i=0; i<sections; i++)
-      box((i-(sections-1)/2)*w/sections,(base+.14)/2,0,w/sections-.004,base-.14,d-.016,.018,0x686259,'weave')
-    box(0,base+.122,0,w,.245,d,.046,ivory,'weave')
-    for (const y of [base+.028,h-.03]) box(0,y,0,w,.009,d,.004,linen,'weave')
-    return
   }
   box(0,.206,0,w-.066,.192,d-.047,.042,frame,finish)
   box(0,h/2,-d*.5+.045,w,h,.09,.042,frame,finish)
@@ -779,34 +776,28 @@ function bed(m,w,h,d,v,wood,sku) {
 
 function bedLinen(m,w,d,v,textiles) {
   bedding(m,w,d,textiles?.[2] ?? accent([0xaa7b4e,olive,clay,0x6a777d][v],dyeSlot.accent))
-  for (const i of axis) {
+  if(w<1.3) {
+    m.pillow(0,.686,-d*.5+.234,.689,.427,.212,ivory,-.54,.024,.015)
+    m.pillow(-.03,.673,-d*.5+.403,.55,.342,.174,linen,-.53,-.036,.029)
+  } else for (const i of axis) {
     m.pillow(i*w*.231,.688,-d*.5+.243,w*.455,.448,.229,ivory,-.574+.091*i,-i*.071,.029*i)
     m.pillow(i*w*.208,.698+i*.009,-d*.5+.414,w*.407,.376,.186,linen,-.593-.048*i,-i*.092,-i*.082)
   }
   m.pillow(-.033,.686,-d*.5+.582,w*.345,.256,.153,textiles?.[1] ?? accent(v===0 ? clay : sand,dyeSlot.blanket),-.33,.039,-.012,true)
 }
 
-function table({turned,box,add},w,h,d,v,wood,coffee,item) {
+function table(m,w,h,d,v,wood,coffee,item) {
+  const {turned,box,add}=m
+  if (item?.url && catalogTable(m,w,h,d,item.sku,wood)) return
   if (item?.url && item.finish?.includes('Rectangular')) {
-    const holmerud = item.sku==='905.407.06' || item.sku==='005.414.18'
-    const edge = holmerud ? .024 : coffee ? .05 : .028
+    const edge=coffee ? .05 : .028
     box(0,h-edge*.5,0,w,edge,d,coffee ? .004 : .013,wood)
-    if (holmerud) {
-      // El estante inferior se separa siete centímetros del piso.
-      box(0,.08,0,w,.02,d,.004,wood)
-      for (const i of axis) {
-        box(w*.325*i,(h-edge)/2,0,.023,h-edge,d-.012,.003,wood)
-        box(w*.399*i,(h+.09-edge)/2,0,w*.178,h-.09-edge,.023,.003,wood)
-      }
-      box(0,(h+.09-edge)/2,0,w*.63,h-.09-edge,.023,.003,wood)
-    } else {
-      for (const i of axis) for (const j of axis) {
-        const x = (w/2-.04)*i, z = (d/2-.04)*j
-        if (coffee) box(x,(h-edge)/2,z,.05,h-edge,.05,.003,wood)
-        else turned(x*.90,(h-edge)/2,z*.90,.027,.016,h-edge,wood,'timber',1,-j*.08,i*.08)
-      }
-      if (coffee) box(0,.125,0,w-.13,.018,d-.03,.004,wood)
+    for (const i of axis) for (const j of axis) {
+      const x = (w/2-.04)*i, z = (d/2-.04)*j
+      if (coffee) box(x,(h-edge)/2,z,.05,h-edge,.05,.003,wood)
+      else turned(x*.90,(h-edge)/2,z*.90,.027,.016,h-edge,wood,'timber',1,-j*.08,i*.08)
     }
+    if (coffee) box(0,.125,0,w-.13,.018,d-.03,.004,wood)
     return
   }
   const top = v===2 && !coffee ? 0xe4d5c0 : wood
@@ -830,10 +821,7 @@ function table({turned,box,add},w,h,d,v,wood,coffee,item) {
     shade[i] = p>=8 ? 1 : .86
   }
   add(lathe,top,type,0,h,0)
-  if (item?.sku==='806.104.22') {
-    turned(0,.016,0,r*.55,r*.57,.032,ink,'metal')
-    turned(0,h/2,0,.04,.04,h-thickness,ink,'metal')
-  } else if (v===1 || v===3 || item?.sku==='306.378.34') {
+  if (v===1 || v===3 || item?.sku==='306.378.34') {
     const base = item?.sku==='306.378.34' ? 0xdad2bd : wood
     for (const i of axis) {
       box(i*w*.217,h-.069,0,.023,.067,d*.39,.006,base)
@@ -856,15 +844,17 @@ function table({turned,box,add},w,h,d,v,wood,coffee,item) {
   }
 }
 
-function chair({box,turned,rail,add},w,h,d,v,wood,sku) {
+function chair(m,w,h,d,v,wood,sku) {
+  if(sku) return catalogChair(m,w,h,d,sku)
+  const {box,turned,rail,add}=m
   const seat = h*.548
-  const fabric = sku==='805.120.87' ? 0x8a8782 : v===1 ? olive : linen
+  const fabric = v===1 ? olive : linen
   for (const i of axis) for (const j of axis) {
     turned(w*.366*i,seat*.5,j*d*.35,.021,.013,seat,wood,'timber',1,j*-.13,i*.105)
     turned((w*.366+seat*.052)*i,.004,j*(d*.35+seat*.064),.013,.012,.008,bronze,'metal')
   }
   box(0,seat-.03,0,w*.93,.044,d*.863,.021,wood)
-  if (!sku || sku==='305.537.06' || sku==='805.120.87') box(0,seat+.015,0,w*.955,.071,d*.86,.033,fabric,'weave')
+  box(0,seat+.015,0,w*.955,.071,d*.86,.033,fabric,'weave')
   // Una sola pieza curvada une los montantes y redondea los extremos.
   // La veta sigue la curva sin cambiar de escala al pasar al canto.
   const rear = v===1 ? .126 : .067
@@ -906,9 +896,27 @@ function chair({box,turned,rail,add},w,h,d,v,wood,sku) {
 }
 
 function rug({box,add},w,h,d,v,wood,sku) {
-  const color = sku==='502.773.93' ? 0xbda079 : [0xe7d5c1,0xc68865,olive,0x97948e][v]
-  const accent = v===0 ? 0xb3946e : 0xaf7953
-  box(0,h*.434,0,w,h*.868,d,h*.39,color,v===1 ? 'felt' : 'pile')
+  const kentucky = sku==='51340' || sku==='70033'
+  const color = ({'502.773.93':0xb08d66,'206.231.25':0xc2602c,'202.035.63':0xe3d3bd,
+    51340:0x235543,70033:0xa21425})[sku] ?? [0xe7d5c1,0xc68865,olive,0x97948e][v]
+  const accent = sku ? new THREE.Color(color).multiplyScalar(.79) : v===0 ? 0xb3946e : 0xaf7953
+  const weave = sku==='502.773.93' ? 'jute' : sku ? 'flat' : v===1 ? 'felt' : 'pile'
+  box(0,h*.434,0,w,h*.868,d,h*.39,color,weave)
+  if (kentucky) {
+    // Cenefa y motivos florales aproximados, sin incorporar fotos del comercio.
+    const panel=new THREE.PlaneGeometry(w-.02,d-.02,164,128)
+    const p=panel.attributes.position
+    const dyes=[color,0xeee0bf,0x82202a,0xc78b5d].map(t=>new THREE.Color(t))
+    add(panel,i=>{
+      const x=p.getX(i),y=p.getY(i),edge=min(w/2-abs(x),d/2-abs(y))
+      const petals=cos(51*x)*cos(51*y)
+      if(edge<.035 || edge>.147 && edge<.166) return dyes[2]
+      if(edge<.15) return petals>.34 ? dyes[2] : dyes[1]
+      if(sku==='51340' && Math.hypot(x,y)<.215+.025*cos(10*Math.atan2(y,x)))
+        return petals>0 ? dyes[3] : dyes[2]
+      return petals>.64 ? dyes[1] : dyes[0]
+    },'flat',0,h*.95,0,-PI/2)
+  }
   // Sobrehilado de lana a lo largo de los bordes cortos.
   const edge = new THREE.PlaneGeometry(1,1,180,4)
   const {position,uv} = edge.attributes
@@ -935,46 +943,43 @@ function rug({box,add},w,h,d,v,wood,sku) {
 function storage({box,turned},w,h,d,v,wood,night,item) {
   const sku = item?.url && item.sku
   const base = sku ? h : night ? h-.34 : h-.63, leg = v===1 ? .06 : .115
-  if (sku==='123428' || sku==='123429') {
-    // Rack Islandia. Dos frentes de color y nicho central con repisa.
-    const color = sku==='123429' ? 0x57705c : 0x444445
-    const y = (leg+h)/2
-    for (const side of axis) {
-      box(0,y+side*(h-leg-.016)/2,0,w,.016,d,.003,wood)
-      for (const span of [w/2-.009,w/6])
-        box(side*span,y,-.012,.016,h-leg-.032,d-.024,.002,wood)
-      box(side*w/3,y,d/2-.011,w/3-.004,h-leg-.037,.018,.003,color)
-      box(side*(w/6+.033),y+.096,d/2+.002,.011,.094,.016,.003,ink,'metal')
-      for (const end of axis)
-        turned(side*(w/2-.094),leg/2,end*(d/2-.073),.026,.015,leg,ink,'metal',1,-end*.09,side*.13)
-    }
-    box(0,y,-.006,w/3-.016,.016,d-.032,.003,wood)
-    box(0,y,-d/2+.003,w/3-.016,h-leg-.032,.006,.002,wood)
+  if (sku && cabinet({box,turned},w,h,d,sku,wood)) return
+  if (sku==='204.989.37') {
+    box(0,h-.024,0,w,.048,d,.003,ink)
+    box(0,.095,0,w-.055,.026,d-.03,.003,ink)
+    for (const i of axis) for (const j of axis)
+      box(i*(w/2-.026),(h-.048)/2,j*(d/2-.026),.051,h-.048,.051,.003,ink)
     return
   }
-  if (sku==='702.945.13' || sku==='204.989.37') {
-    const besta = sku==='702.945.13'
-    const tint = besta ? 0xd8b78f : ink
-    const thickness = besta ? .02 : .049
+  if (sku==='702.945.13') {
+    const tint=0xd7bd9e, thickness=.02
     for (const i of axis) {
       box(0,h/2+i*(h-thickness)/2,0,w,thickness,d,.003,tint)
       box(i*(w-thickness)/2,h/2,0,thickness,h-2*thickness,d,.003,tint)
     }
     box(0,h/2,0,.02,h-2*thickness,d-.012,.003,tint)
-    if (besta) box(0,h/2,-d/2+.004,w-.04,h-.04,.008,.002,0xad957a)
+    for(const i of axis) {
+      const x=i*w/4
+      box(x,h/2+.04,-d/2+.004,w/2-.022,h-.12,.008,.002,0xc5a481)
+      for(const j of axis) box(x+j*.167,.06,-d/2+.004,.244,.08,.008,.002,0xc5a481)
+    }
     return
   }
   if (sku==='604.476.77' || sku==='146410479') {
     const bamboo = sku==='604.476.77'
-    const tint = bamboo ? 0xdab07b : oak
+    const tint = bamboo ? 0xdab07b : 0xb09a86
     for (const i of axis) for (const j of axis)
       box(i*(w-.025)/2,(h-.02)/2,j*(d-.025)/2,.025,h-.02,.025,.004,bamboo ? tint : ink,bamboo ? 'timber' : 'metal')
     box(0,h-.01,0,w,.02,d,.004,tint)
-    box(0,.118,0,w-.05,.02,d-.009,.004,tint)
-    box(0,h-.112,-.014,w-.051,.182,d-.04,.005,tint)
-    box(0,h-.114,d/2-.021,w-.052,.181,.006,.002,bronze,'metal')
-    box(0,h-.114,d/2-.009,w-.058,.172,.016,.004,tint)
-    box(0,h-.069,d/2,.088,.015,.015,.007,ink,'metal')
+    if(bamboo) box(0,.118,0,w-.05,.02,d-.009,.004,tint)
+    else for(const i of axis) box(i*(w-.025)/2,.011,0,.025,.022,d,.003,ink,'metal')
+    const y=bamboo ? h-.277 : h-.112
+    if (bamboo) box(0,y-.098,0,w-.05,.016,d-.02,.003,tint)
+    box(0,y,-.017,w-.051,.172,d-.05,.005,tint)
+    box(0,y,d/2-.021,w-.052,.17,.006,.002,bronze,'metal')
+    box(0,y,d/2-.009,w-.058,.166,.016,.004,tint)
+    if(bamboo) box(0,y+.066,d/2,.047,.02,.009,.003,ink,'matte')
+    else for(let j=-8;j<=8;j++) box(j*.018,y,d/2,.011,.161,.006,.003,0xb98f68)
     return
   }
   const top = v===1 ? 0xe4d5c0 : wood
@@ -990,7 +995,7 @@ function storage({box,turned},w,h,d,v,wood,night,item) {
     const x = (i-(count-1)/2)*w/count
     for (let j=0; j<rows; j++) {
       const y = leg+.009+(j+.5)*panel
-      box(x,y,d/2-.016,w/count-.012,panel-.007,.025,.006,sku==='146557308' ? 0xe5d4b4 : wood)
+      box(x,y,d/2-.016,w/count-.012,panel-.007,.025,.006,wood)
       if (v===0 && !night && i!==1) {
         for (let k=-7; k<=7; k++) {
           box(x+k*w/48,y,d/2-.001,.017,panel-.009,.012,.005,wood)
@@ -1113,12 +1118,12 @@ function plate(add,name,x,y,z,w,h) {
 // Las divisiones responden a la familia comercial, independientemente del
 // color. Dentro de la envolvente publicada, los frentes son aproximados.
 const silverBottom = new Set(['64','69','242','68','856901245'])
-const darkFridges = new Set(['15264','239','856904167','856902496','856900882'])
+const darkFridges = new Set(['145583390','15264','239','856904167','856902496','856900882'])
 function fridge({box,turned,rail,add},w,h,d,v,wood,sku) {
   const altusSilver = sku==='856904421'
   const altus = altusSilver || sku==='856904418' || sku==='856904420'
   const single = sku==='15273' || sku==='15264'
-  const multidoor = sku==='856900684'
+  const multidoor = sku==='856900684' || sku==='242'
   const dark = darkFridges.has(sku)
   const inox = dark ? 0x343538 : altusSilver ? 0xb8b7b4 : altus ? 0x39393a : [0xc5c4bf,0x585957,ivory,0xc1bebb][v]
   const finish = dark || (altus && !altusSilver) ? 'graphite' : v===2 ? 'enamel' : 'steel'
@@ -1130,6 +1135,7 @@ function fridge({box,turned,rail,add},w,h,d,v,wood,sku) {
   box(0,h/2+.031,front-.05,w-.018,h-.075,.009,.004,ink,'metal')
   const plinth = altus ? .018 : .068
   const fronts = single ? [[plinth,h]] : multidoor ?
+    sku==='242' ? [[plinth,h*.41-.006],[h*.41+.006,h*.56-.006],[h*.56+.006,h]] :
     [[plinth,h*.29-.009],[h*.29+.009,h*.5-.009],[h*.5+.009,h]] :
     [[plinth,split-.009],[split+.009,h]]
   for (const [lo,hi] of fronts) {
@@ -1160,13 +1166,15 @@ function fridge({box,turned,rail,add},w,h,d,v,wood,sku) {
     box(0,y,front-.053,w-.021,hi-lo-.016,.012,.005,0x332f2a,'metal')
     box(0,lo+.004,front-.013,w-.03,.003,.013,.001,0x888680,'polish')
     if (altus) continue
-    if (multidoor) {
+    if (sku && !single && !multidoor) {
+      box(0,lo===plinth ? hi-.009 : lo+.009,front+.003,w-.017,.015,.008,.002,ink,'matte')
+    } else if (multidoor) {
       box(0,hi===h ? lo+.013 : hi-.013,front,w-.029,.019,.009,.004,ink,'metal')
     } else if (v===1 && !single) {
       box(-w*.22,lo===.068 ? hi-.014 : lo+.014,front,w*.48,.018,.008,.004,ink,'metal')
     } else {
       const cy = single ? h*.54 : lo===.068 ? hi-.244 : lo+.182
-      const x = -w*.389, reach = single ? .256 : lo===.068 ? .195 : .137
+      const x = (sku==='15264' ? 1 : -1)*w*.433, reach = single ? sku==='15273' ? .161 : .256 : lo===.068 ? .195 : .137
       rail([[x,cy-reach,front+.013],[x,cy-reach+.012,front+.032],[x,cy,front+.036],
         [x,cy+reach-.012,front+.032],[x,cy+reach,front+.013]],.011,0xe4e2db,'polish')
       for (const j of axis) {
@@ -1203,7 +1211,10 @@ function fridge({box,turned,rail,add},w,h,d,v,wood,sku) {
     box(0,y,front+.012,.146,.189,.006,.002,0x16181a,'graphite')
     turned(0,y+.072,front+.018,.01,.01,.027,ink,'metal')
     box(0,y-.091,front+.019,.15,.011,.024,.004,0x414448,'metal')
-  } else if (v===1 && (!dark || sku==='239' || single)) {
+  } else if (['69','242','856900684'].includes(sku)) {
+    box(sku==='856900684' ? w*.236 : 0,h*.867,front+.006,.058,.208,.008,.003,ink,'glass')
+    if(sku==='856900684') box(0,h*.751,front+.005,.009,h*.497,.008,.002,ink,'metal')
+  } else if (v===1 && (!dark || single)) {
     box(0,h*.726,front+.005,.09,.239,.008,.004,ink,'glass')
     for (const i of axis) turned(i*.014,h*.75,front+.01,.003,.003,.002,ivory,'light',1,PI/2)
   }
@@ -1214,35 +1225,45 @@ function fridge({box,turned,rail,add},w,h,d,v,wood,sku) {
 }
 
 function washer({box,turned,add},w,h,d,v,wood,sku) {
-  const shell = v===1 ? 0x585960 : 0xe6e6df
+  const electrolux=['856904276','856904274','856904273','856904275'].includes(sku)
+  const midea=['201','151','153','116','117','159'].includes(sku)
+  const blackDoor=electrolux || midea || sku==='154880370' || sku==='153854635' || sku==='856900045'
+  const shell = v===1 ? electrolux ? 0x323236 : sku==='153854635' ? 0x868689 : 0x525255 : 0xf8f8f5
+  const panel = electrolux || sku==='201' || sku==='153' ? ink : shell
+  const paint = v===0 ? 'enamel' : 'graphite'
   const front = d*.5-.06
   for (const i of axis) for (const j of axis) {
     turned(i*(w*.5-.06),.014,j*(d*.5-.09),.034,.035,.028,ink,'metal')
   }
-  box(0,h*.486,-.03,w,h-.068,d-.06,.018,shell,'steel')
+  box(0,h*.486,-.03,w,h-.068,d-.06,.018,shell,paint)
   box(0,.064,front,w-.046,.002,.002,.0008,0x74726c,'metal')
-  box(0,h-.021,-.025,w,.041,d-.05,.008,shell,'metal')
-  box(0,h-.098,front,w-.007,.106,.018,.007,shell,'metal')
-  box(-w*.318,h-.098,front+.009,w*.323,.084,.009,.004,shell,'metal')
+  box(0,h-.021,-.025,w,.041,d-.05,.008,panel,paint)
+  box(0,h-.098,front,w-.007,.106,.018,.007,panel,paint)
+  box(-w*.318,h-.098,front+.009,w*.323,.084,.009,.004,panel,paint)
   box(-w*.322,h-.11,front+.014,w*.254,.022,.006,.003,0x292827,'metal')
   box(-w*.322,h-.106,front+.017,w*.251,.011,.004,.002,0xb1b4b5,'polish')
   box(w*.281,h-.098,front+.009,w*.352,.081,.009,.004,ink,'glass')
   plate(add,sku ? 'controls' : v ? 'Lago':'Marea',w*.281,h-.098,front+.0137,.202,.074)
   const disk = (y,z,r,thick,color,type='metal') => turned(0,y,front+z,r,r,thick,color,type,1,PI/2)
-  disk(h-.098,.014,.042,.018,ink)
-  disk(h-.098,.028,.038,.022,0xbcbdbd,'polish')
-  disk(h-.098,.041,.035,.005,0xa9aaaa)
-  box(0,h-.074,front+.044,.003,.016,.002,.0007,ink,'metal')
-  for(let j=-5; j<=5; j++) {
-    const a = j*.418
-    turned(.048*sin(a),h-.098+.048*cos(a),front+.011,.0018,.0018,.002,ink,'metal',1,PI/2)
+  if (!electrolux) {
+    disk(h-.098,.014,.042,.018,ink)
+    disk(h-.098,.028,.038,.022,0xbcbdbd,'polish')
+    disk(h-.098,.041,.035,.005,0xa9aaaa)
+    box(0,h-.074,front+.044,.003,.016,.002,.0007,ink,'metal')
+    for(let j=-5; j<=5; j++) {
+      const a = j*.418
+      turned(.048*sin(a),h-.098+.048*cos(a),front+.011,.0018,.0018,.002,ink,'metal',1,PI/2)
+    }
+  } else {
+    for(const i of [-2,-1,0,1,2]) turned(i*.019,h-.098,front+.012,.002,.002,.002,ivory,'matte',1,PI/2)
   }
   // El perfil pulido del aro y el vidrio curvado reflejan el ventanal.
-  const door = h*.462
+  const door = h*(blackDoor ? .502 : .462)
   const outline = [[.19,.042],[.2,.048],[.207,.056],[.214,.058],
     [.22,.056],[.225,.05],[.227,.046],[.229,.038],[.229,.021],[.224,.013]]
   const rim = new THREE.LatheGeometry(outline.toReversed().map(p=>new THREE.Vector2(...p)),78)
-  add(rim,0xdfdeda,'polish',0,door,front,PI/2)
+  add(rim,blackDoor ? 0x17171a : sku ? shell : 0xdfdeda,blackDoor ? 'glass' : sku ? paint : 'polish',0,door,front,PI/2)
+  if(blackDoor) disk(door,.009,electrolux ? .266 : .25,.018,0x111216,'glass')
   disk(door,.005,.221,.009,0x222124)
   // El tambor y la junta son visibles tras el vidrio ahumado. La diferencia
   // de profundidad da paralaje entre los aros al acercarse oblicuamente.
@@ -1265,47 +1286,18 @@ function washer({box,turned,add},w,h,d,v,wood,sku) {
   turned(w*.35,.103,front+.003,.044,.045,.006,shell,'metal',1,PI/2)
 }
 
-function desk({box},w,h,d,v,wood,sku) {
-  // La altura publicada incluye las repisas. La cubierta de trabajo se
-  // modela a 75 cm y el resto de la altura corresponde al módulo superior.
-  if (sku==='2829') {
-    const work = .75, thick = .019
-    const tone = 0xbf935f, trim = 0x8aaf9f
-    const shelf = d*.39
-    const z = (shelf-d)/2
-    box(0,work-thick/2,0,w,thick,d,.003,tone)
-    for (const i of axis) {
-      const x = i*(w-thick)/2
-      box(x,(work-thick)/2,0,thick,work-thick,d,.003,tone)
-      box(x,(work+h)/2,z,thick,h-work,shelf,.003,trim)
-    }
-    box(0,work-.214,-d/2+.018,w-2*thick,.205,.016,.002,trim)
-    box(0,(h+work)/2,-d/2+.006,w-2*thick,h-work,.012,.002,trim)
-    box(0,h-thick/2,z,w-2*thick,thick,shelf,.003,tone)
-    box(0,work-.119,0,w-2*thick,thick,d,.003,tone)
-    box(0,work-.067,0,thick,.097,d,.003,trim)
-    return
-  }
-  const micke = sku==='102.447.43' || sku==='802.130.74'
-  const paint = v ? ink : ivory
-  if (micke) wood = paint
+function desk(m,w,h,d,v,wood,sku) {
+  if(sku) return writingDesk(m,w,h,d,sku,wood)
+  const {box}=m
   box(0,h-.021,0,w,.042,d,.014,wood)
   for (const i of axis) {
-    if (i===1 && micke) {
-      box(w/2-.135,h*.48,0,.27,h*.96,d-.015,.005,paint)
-      box(w/2-.135,h*.393,d/2,.259,h*.77,.014,.005,paint)
-      continue
-    }
     const x = i*(w/2-.065)
-    for (const j of axis) {
-      box(x,(h-.04)/2,j*(d/2-.061),.047,h-.04,.043,.011,sku ? paint : v ? ink : wood,v ? 'metal' : 'timber')
-    }
-    box(x,.16,0,.029,.036,d-.117,.008,sku ? paint : v ? ink : wood,v ? 'metal' : 'timber')
+    for (const j of axis) box(x,(h-.04)/2,j*(d/2-.061),.047,h-.04,.043,.011,v ? ink : wood,v ? 'metal' : 'timber')
+    box(x,.16,0,.029,.036,d-.117,.008,v ? ink : wood,v ? 'metal' : 'timber')
   }
   box(0,h-.103,-d*.43,w-.152,.147,.029,.008,wood)
-  const x = micke ? -.11 : 0
-  box(x,h-.076,0,w-(micke ? .34 : .206),.069,d-.047,.008,sku ? paint : wood)
-  box(x,h-.074,d/2-.017,.159,.013,.024,.005,sku ? ink : brass,'metal')
+  box(0,h-.076,0,w-.206,.069,d-.047,.008,wood)
+  box(0,h-.074,d/2-.017,.159,.013,.024,.005,brass,'metal')
 }
 
 function office({box,turned},w,h,d,v) {
@@ -1326,11 +1318,15 @@ function office({box,turned},w,h,d,v) {
 // Acabados de los tableros de las nuevas referencias. Se conserva la veta
 // física compartida y el color cambia por vértice, sin nuevos materiales.
 const boardTones = {
-  65941:ivory,65944:ivory,65937:0xd8b57b,65936:0x94603e,2008182:ivory,
+  '401.042.94':ink, '405.637.76':0xe3c59d, '306.378.34':0xe0bd93,
+  '206.314.13':0xc6a57d,'606.314.11':0x513322,146557308:0xc4996b,
+  4512:0x6f5040,2924:0x593727,2009302:0xbe955e,2009306:0x724528,
+  96207:0x936543,2008181:0xe1bd83,2008116:0xc7965c,2829:0xa77847,
+  65941:ivory,65944:ivory,65937:0x89613e,65936:0x94603e,2008182:ivory,
   2009253:0xc29769,2009257:0xc29769,2008186:0x7f5946,
   49642:0xf1e9dd,49643:0xb45e40,49628:ivory,50846:0xf3eee6,3945:0xa3764d,
   96208:0x975637,96210:0x995639,96209:0x995639,3951:0x484442,3944:0x98b8a6,
-  123429:0x404341,123428:0xc48d51,2899:0xd6ae75,2900:0x434443,2926:0x938c85,
+  123429:0x404341,123428:0xc48d51,2899:0xba7645,2900:0x434443,2926:0x564944,
   2913:0x573827,2912:0x434443,555222219:0xc29769,
   121003243:ink,121003175:ivory,121002044:ivory,121002042:ivory,
 }
@@ -1351,9 +1347,9 @@ export function furniture(item,textiles) {
 export function furnished(item,tv,style) {
   // En las nuevas colecciones los tonos solo cambian en la ambientación.
   // La tapicería, la madera y los colores del producto dependen de su SKU.
-  const textiles = item.url && !['natural','clay','olive'].includes(style)
-    ? marketStyles[style]?.palette : undefined
+  const textiles = item.url && accentPalette(style,item.kind) || undefined
   const group = furniture(item,textiles)
+  group.userData.kind=item.kind
   if (!item.url) return group
   if (item.kind==='console' && tv) {
     const screen = furniture(tv)
@@ -1366,7 +1362,7 @@ export function furnished(item,tv,style) {
     const decor = workshop()
     if (item.kind==='night') {
       lamp(decor,0)
-      if (['146410479','604.476.77'].includes(item.sku)) {
+      if (item.sku==='604.476.77') {
         // Dos libros en la repisa abierta. Se retiran con la ambientación.
         let level=.128-item.height/100
         for(const [width,depth,color,h,x,angle] of [[.224,.175,olive,.037,-.024,-.073],[.203,.157,bronze,.025,-.032,.062]]) {
@@ -1379,7 +1375,7 @@ export function furnished(item,tv,style) {
         }
       }
     }
-    else bedLinen(decor,item.width/100+.134,item.depth/100+.052,item.variant,textiles)
+    else bedLinen(decor,item.width/100+.134,item.depth/100+.052,0,textiles)
     const detail = decor.finish()
     detail.position.y = item.height/100-(item.kind==='bed' ? .53 : 0)
     group.add(detail)

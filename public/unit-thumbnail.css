@@ -1,0 +1,20 @@
+.unit-frame unit-thumbnail {
+  display:grid;place-items:center;position:relative;width:100%;min-width:0;min-height:0
+}
+.unit-frame unit-thumbnail>svg,.unit-frame unit-thumbnail>canvas,.unit-frame unit-thumbnail>img {
+  display:block;position:absolute;inset:0;width:100%;height:100%;object-fit:contain
+}
+.review .pending-plan {display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:clamp(160px,36vh,380px)}
+.review .pending-plan>svg {width:42px;height:42px;stroke-width:1.1}
+.review .pending-plan figcaption {font-weight:480;font-size:14px;max-width:34ch;text-wrap:balance}
+.unit-frame unit-thumbnail[data-reference] canvas {filter:drop-shadow(2px 8px 5px #3221102e);opacity:.97}
+.project-tile .unit-frame:has(unit-thumbnail) {
+  background:radial-gradient(ellipse at 50% 34%,#faf8f2,#ebe7dc);
+  overflow:hidden;padding:0
+}
+.project-tile .unit-frame unit-thumbnail {height:100%}
+.project-tile .unit-frame unit-thumbnail>:is(svg,img) {padding:14px}
+@media(hover:hover) and (prefers-reduced-motion:no-preference) {
+  .project-tile .unit-frame canvas {transition:transform .35s}
+  .tile-body:hover .unit-frame canvas {transform:scale(1.045)}
+}

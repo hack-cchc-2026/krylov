@@ -4,7 +4,9 @@ Abre [Olivo 604 al atardecer](http://127.0.0.1:4173/?vista=3d&ambiente=ventana&s
 
 ## Probarlo con el edificio de la inmobiliaria
 
-En [Unidades](http://127.0.0.1:4173/unidades.html) puedes indicar el [punto del edificio y el norte de cada plano](unidades.md#orientación-solar). También puedes hacerlo en el visor con **Luz natural**. Para comparar dos orientaciones idénticas en superficie, registra la misma ubicación en ambas y ajusta la flecha de cada plano. Abre las unidades en la misma fecha y hora.
+En [Mis proyectos](http://127.0.0.1:4173/unidades.html), abre el edificio y pulsa **Orientación solar**. [Marca el edificio en el mapa y orienta el plano](unidades.md#orientación-solar) usando su flecha norte o la dirección de una terraza. Para corregir las excepciones de un proyecto, cambia **Aplicar a** y revisa las unidades seleccionadas. En el visor puedes configurar la unidad abierta con **Luz natural**.
+
+La comparación de las 10 y las 16 horas usa la misma posición solar del visor. Proyecta el borde superior de cada muro sobre el piso y recorta la sombra al contorno de los recintos. Los huecos dejan pasar luz. Se omiten muebles, vidrios, dinteles y obstáculos vecinos. Sin trazado propio se muestra un esquema de dirección. La comparación sirve para detectar un plano girado antes de guardar.
 
 Se guardan las coordenadas confirmadas, el ángulo de norte geográfico y la zona horaria en el portafolio local, accesible a quienes abran la unidad. El ángulo se mide desde el borde superior de la imagen en sentido horario. No se deduce de la comuna ni del número de departamento. Al volver a abrir una unidad orientada, se calcula la luz de ese momento. Las horas ensayadas en el visor son temporales.
 

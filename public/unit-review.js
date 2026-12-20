@@ -4,8 +4,7 @@ const fold=s=>String(s).normalize('NFD').replace(/\p{Mark}/gu,'').trim().toLower
 const names=new Intl.Collator('es-CL',{numeric:true})
 const perPage=24
 
-// Los filtros afectan solo la vista. El orden del CSV y los índices de edición
-// y guardado siguen siendo los del lote de origen.
+// Los filtros afectan solo la vista. Los índices siguen siendo los del lote de origen.
 export function unitBrowser(host,units,{render,groupKey,selected,prior,searchIcon,onChange}){
   const groups=groupKey?Map.groupBy(units,groupKey):null
   const projects=groups?.size>1
@@ -108,13 +107,21 @@ export function unitBrowser(host,units,{render,groupKey,selected,prior,searchIco
   show()
 }
 
+// El estado lo calcula el servidor: «verificado» exige una cota medida y una superficie coherente.
+export const planStatus=unit=>unit.plan?.status==='verified'?'verified':'pending'
+export function planSeal(unit) {
+  if(!unit.geometry)return ''
+  const status=planStatus(unit)
+  const label=status==='verified'?'Plano verificado':unit.plan?.calibration?'Revisar superficie':'Escala por verificar'
+  return `<small class="seal-mini" data-status="${status}">${label}</small>`
+}
+
+const meters=n=>n.toLocaleString('es-CL',{minimumFractionDigits:2,maximumFractionDigits:2})
+
 // Los muros son los ya validados y centrados en el origen por el servidor.
-export function reviewPlan(unit){
-  if(!unit.geometry)return `<figure class="unit-illustration"><img src="/atelier/portada/furnished.webp" alt="Planta amoblada de Olivo 604">
-    <figcaption>${icon('plan')}Planta de referencia · Olivo 604</figcaption></figure>`
-  const {width:w,depth:d,walls,scale}=unit.geometry
+export function planDrawing(unit){
+  const {width:w,depth:d,walls}=unit.geometry
   const span=Math.max(w,d),margin=span*.1+.22
-  const meters=n=>n.toLocaleString('es-CL',{minimumFractionDigits:2,maximumFractionDigits:2})
   // Las cotas corresponden al marco completo del trazado, en metros.
   const dimension=(size,offset,angle)=>{
     if(size<span*.3)return ''
@@ -124,13 +131,21 @@ export function reviewPlan(unit){
       <text text-anchor="middle" y="${span*.014}" font-size="${span*.041}" fill="currentColor" font-weight="650">${meters(size)} m</text>
     </g>`
   }
-  const description=scale==='area'?'Escala estimada por superficie':'Escala ajustada por ancho'
-  const size=Math.min(w,d)<span*.3?meters(w)+' × '+meters(d)+' m · ':''
-  return `<figure class="unit-illustration plan-ready">
-    <svg viewBox="${-w/2-margin*.4} ${-d/2-margin*.4} ${w+margin*1.4} ${d+margin*1.4}" aria-label="Planta de la unidad ${esc(unit.unit)}, ${meters(w)} por ${meters(d)} metros" role="img">
+  return `<svg viewBox="${-w/2-margin*.4} ${-d/2-margin*.4} ${w+margin*1.4} ${d+margin*1.4}" aria-label="Planta de la unidad ${esc(unit.unit)}, ${meters(w)} por ${meters(d)} metros" role="img">
       ${dimension(w,d,0)}${dimension(d,w,-90)}
       <g fill="none" stroke="currentColor" stroke-linecap="square">${walls.map(({x1,x2,z1,z2,thickness})=>
         `<line x1="${x1}" x2="${x2}" y1="${z1}" y2="${z2}" stroke-width="${thickness}"/>`).join('')}</g>
-    </svg>
-    <figcaption>${icon('plan')}${size}${description}</figcaption></figure>`
+    </svg>`
+}
+
+export function reviewPlan(unit){
+  if(!unit.geometry)return `<figure class="unit-illustration pending-plan">
+    ${icon('plan')}<strong>Unidad sin trazado 3D</strong>
+    <figcaption>Puedes agregar o ajustar el plano después en la ficha de la unidad.</figcaption></figure>`
+  const {width:w,depth:d,scale}=unit.geometry
+  const description=scale==='area'?'Escala estimada por superficie':'Escala ajustada por ancho'
+  const size=Math.min(w,d)<Math.max(w,d)*.3?meters(w)+' × '+meters(d)+' m · ':''
+  return `<figure class="unit-illustration plan-ready">
+    ${planDrawing(unit)}
+    <figcaption>${icon('plan')}${size}${description}${planSeal(unit)}</figcaption></figure>`
 }

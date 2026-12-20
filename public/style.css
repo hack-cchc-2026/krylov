@@ -44,6 +44,23 @@ body {
   touch-action: none;
   cursor: grab;
 }
+.tour-help { margin:3px 14px 8px; color:var(--muted); line-height:1.45; font-size:13px }
+body[data-photo-editing] :is(#app,#voice,#daylight,#notice) { display:none!important }
+body[data-photo-editing] #stage { inset:0!important; visibility:visible }
+body[data-photo-applying] #stage { pointer-events:none }
+.photo-selection {
+  position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:2;
+  color:#fcfff7; fill:none; filter:drop-shadow(0 1px 2px #12332db3);
+}
+.photo-selection .perimeter { stroke:currentColor; stroke-width:1.8; stroke-linejoin:round }
+.photo-selection .front { fill:currentColor }
+.photo-selection circle { fill:#1c5948; stroke:currentColor; stroke-width:2 }
+.photo-selection.blocked { color:#ffb092 }
+#stage .walk-point {
+  position:absolute; pointer-events:none; width:27px; height:13px; border-radius:50%;
+  border:2px solid white; background:#2b694f7a; box-shadow:0 0 0 2px #17372950; transform:translate(-50%,-50%);
+}
+#stage .walk-point.blocked { background:#ac472b9e }
 #app {
   pointer-events: none;
 }
@@ -964,6 +981,7 @@ article { padding: 16px; margin: 9px 0; }
   nav button { padding: 10px 8px; font-size: 11px; }
   nav svg { display: none; }
   #notice { width: 90%; bottom: 75px; }
+  .visit-folded #notice { bottom:auto; top:118px }
   .comparison { max-width: calc(100% - 24px); left: 50%; bottom: 51%; gap: 10px; padding: 8px 12px; }
   .comparison > div + div { padding-left: 10px; }
   .wipe-legend { bottom: 13vh; }
@@ -1044,7 +1062,7 @@ article { padding: 16px; margin: 9px 0; }
   .near:not(.with-panel) .actions > :hover { background: #ffffff24; }
   .near:not(.with-panel) .actions > *, .playing .actions > * { text-shadow: inherit; }
   .near.with-panel #app > header { background: linear-gradient(#fcfbf9d9, #fcfbf900); }
-  .near.with-panel .actions { background: var(--paper); border-radius: 7px; padding-right: 8px; }
+  .near.with-panel .actions { background: transparent; padding-right: 8px; }
   .near.with-panel .badge { border-color: currentColor; }
   .playing .actions { background: transparent; }
   .showroom #stage, .gallery { position: absolute; inset: 0 var(--rail) 0 0; }
@@ -1432,3 +1450,28 @@ article { padding: 16px; margin: 9px 0; }
   .exploring nav button { padding-inline:clamp(4px,1.47vw,8px); font-size:clamp(10px,2.8vw,12px) }
 }
 @media (max-width:1060px) { .exploring .hint { display:none } }
+
+/* El lienzo sigue recibiendo los mismos gestos con la planta superpuesta. */
+.furniture-plan {
+  position:absolute; inset:0; width:100%; height:100%; z-index:1; pointer-events:none;
+  opacity:0; visibility:hidden;
+  transition:opacity .32s ease,visibility 0s .32s;
+}
+.editing-plan .furniture-plan { opacity:1; visibility:visible; transition-delay:0s }
+@starting-style {
+  .editing-plan .furniture-plan { opacity:0 }
+}
+.editing-plan .photo-selection { color:#00634b; filter:drop-shadow(0 1px 1px #fff) }
+.editing-plan .photo-selection.blocked { color:#ad341b }
+.editing-plan .photo-selection circle { fill:#fff }
+.photo-selection.blocked .perimeter { stroke-width:2.5; stroke-dasharray:6 3 }
+@media (prefers-reduced-motion:reduce) {
+  .furniture-plan { transition:none }
+}
+#unit-menu .arrange-items button { display:flex; gap:9px; padding-inline:20px; font-size:13px }
+#unit-menu .arrange-items button svg { display:block; width:16px }
+.commercial aside .move-furniture {
+  width:100%; background:#e3ede5; color:#184b3f; border-radius:12px;
+  font-weight:630; padding:10px 16px; margin:6px 0;
+}
+.commercial aside .move-furniture:hover { background:#d7e7dc }

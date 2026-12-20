@@ -1,7 +1,7 @@
 // Dos visitas a la misma planta. La reserva se registra en un servidor de
 // prueba, sin conectarse a un CRM, a tiendas ni al modelo del equipo.
 import assert from 'node:assert/strict'
-import {mkdirSync,mkdtempSync,writeFileSync} from 'node:fs'
+import {mkdirSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
@@ -11,10 +11,12 @@ import {dayAfter,today} from '../engine/calendar.js'
 import {tracePlan} from '../public/plan-trace.js'
 import {launchBrowser} from './browser.js'
 
-process.env.HABITA_DATA=mkdtempSync(join(tmpdir(),'habita-ventas-'))
+const dataDir=mkdtempSync(join(tmpdir(),'habita-ventas-'))
+process.env.HABITA_DATA=dataDir
 process.env.PORT='0'
 process.env.HABITA_LM_PORT='0'
 delete process.env.HABITA_ENSAYO
+delete process.env.HABITA_STAFF_PIN
 process.env.HABITA_VENTAS='1'
 delete process.env.OPENAI_API_KEY
 const {server}=await import('../server.js')
@@ -22,15 +24,16 @@ if(!server.listening)await new Promise(resolve=>server.once('listening',resolve)
 const root='http://127.0.0.1:'+server.address().port
 const dir=process.env.EVIDENCE || 'evidence/ventas'
 const report={visits:[],screens:[],errors:[]}
+// Los datos de la prueba se consultan con la sesión abierta en Chromium.
 const get=async path=>{
-  const response=await fetch(root+'/api/'+path)
-  assert.ok(response.ok,path)
+  const response=await page.request.get(root+'/api/'+path)
+  assert.ok(response.ok(),path)
   return response.json()
 }
 const post=async(path,action)=>{
-  const response=await fetch(root+'/api/'+path,{method:'POST',headers:{Origin:root,'Content-Type':'application/json'},body:JSON.stringify(action)})
+  const response=await page.request.post(root+'/api/'+path,{headers:{Origin:root},data:action})
   const result=await response.json()
-  assert.ok(response.ok,result.error)
+  assert.ok(response.ok(),result.error)
   return result
 }
 const sales=async()=>(await get('sales')).sales
@@ -76,6 +79,11 @@ try{
     report.errors.push('Acción inesperada · '+action.type)
     return route.abort()
   })
+  // Sin unidades, la sala solo invita a cargar un proyecto.
+  await page.goto(root+'/ventas.html')
+  await page.locator('.welcome').waitFor()
+  assert.deepEqual(await page.locator('.welcome .actions a').evaluateAll(links=>links.map(a=>a.getAttribute('href'))),
+    ['/unidades.html?nuevo=proyecto'])
   // Las propuestas nuevas deben conservar tanto el trazado como el diseño
   // que el ejecutivo ya guardó directamente sobre la unidad.
   const source=fileURLToPath(new URL('../public/atelier/plano-ejemplo.png',import.meta.url))
@@ -87,12 +95,22 @@ try{
   const original=await post(unit.id,{type:'configure',version:(await get(unit.id)).version,patch:{style:'clay',budget:3500000}})
   assert.deepEqual(await sales(),[])
   await page.goto(root)
-  const link=page.locator('header a[href="/ventas.html"]')
-  await link.waitFor()
-  assert.equal((await link.innerText()).trim(),'Sala de ventas')
-  assert.equal(await page.locator('.resume').count(),0)
-  assert.doesNotMatch(await page.locator('body').innerText(),/Retomar un proyecto/i)
-  await link.click()
+  // La galería y la gestión del edificio quedan separadas de ventas.
+  await page.getByRole('link',{name:'Mis proyectos',exact:true}).click()
+  const noSalesEntry=async()=>{
+    assert.equal(await page.locator('a[href*="ventas.html"]').count(),0)
+    assert.doesNotMatch(await page.locator('body').innerText(),/Propuestas|Sala de ventas/i)
+  }
+  await page.locator('.project-grid').waitFor()
+  await noSalesEntry()
+  await page.locator('.tile-body').click()
+  await page.locator('.project-units .row').first().waitFor()
+  await noSalesEntry()
+  await page.getByRole('link',{name:'Vista previa de la unidad '+unit.unit,exact:true}).click()
+  await page.locator('.property-summary').waitFor()
+  await noSalesEntry()
+  // Los enlaces directos de las visitas guardadas deben seguir funcionando.
+  await page.goto(root+'/ventas.html')
   const add=page.locator('[data-new-sale]:visible').first()
   const modal=page.locator('#new-sale[open]')
   const details=page.locator('#sales-detail[open]')
@@ -113,28 +131,19 @@ try{
   await resize(390,844)
   await shot('sala')
   await resize(1440,900)
-  await page.locator('a[data-units]').click()
-  await page.getByRole('link',{name:'Propuestas de la unidad '+unit.unit,exact:true}).click()
-  await page.waitForURL(root+'/ventas.html?unidad='+unit.id)
+  const unitRoute=root+'/ventas.html?unidad='+unit.id
+  await page.goto(unitRoute)
   const filter=page.locator('#unit-filter')
   await filter.waitFor()
   assert.equal(await filter.inputValue(),unit.id)
-  const create=async({alias,text,style,work,budget},fromHome=false)=>{
-    if(fromHome){
-      await page.goto(root)
-      const form=page.locator('.design-brief')
-      await form.locator('select').selectOption(unit.id)
-      await form.locator('textarea').fill(text)
-      await form.locator('button[type=submit]').click()
-    }else await add.click()
+  const create=async({alias,text,style,work,budget},direct=false)=>{
+    if(direct)await page.goto(unitRoute+'&nueva=1')
+    else await add.click()
     await modal.waitFor()
     assert.equal(await modal.locator('[name=unitId]').inputValue(),unit.id)
     const request=modal.locator('textarea[name=brief]')
-    if(fromHome){
-      assert.equal(await request.inputValue(),text)
-      assert.equal(await page.evaluate(()=>sessionStorage.getItem('habita.sales.intent')),null)
-      assert.equal((await sales()).length,1,'Se creó una propuesta antes de identificar la visita')
-    }else await request.fill(text)
+    await request.fill(text)
+    assert.equal((await sales()).length,report.visits.length,'Se creó una propuesta antes de identificar la visita')
     await modal.locator('[name=alias]').fill(alias)
     await shot('nueva')
     await modal.locator('button[type=submit]').click()
@@ -278,4 +287,5 @@ try{
   await browser?.close()
   server.closeAllConnections()
   server.close()
+  rmSync(dataDir,{recursive:true,force:true})
 }

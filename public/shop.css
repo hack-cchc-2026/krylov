@@ -119,3 +119,11 @@
   .market-brief .work-toggle input { appearance:auto; }
   .market-brief .work-toggle input::after { display:none; }
 }
+
+.market-brief .room-furniture {border-block:1px solid #203e3020; padding:5px 0}
+.market-brief .room-furniture label {display:grid; min-width:0; gap:3px; margin:5px 0; font-size:12px}
+.market-brief .room-furniture .bed-row {display:flex; gap:6px; align-items:end}
+.market-brief .bed-row label {flex:1}
+.market-brief .bed-row button {width:38px; height:38px; margin-bottom:5px; border:1px solid #203e3026; border-radius:9px}
+.market-brief .bed-row button svg {width:17px; height:17px}
+.market-brief .room-furniture select {text-overflow:ellipsis}

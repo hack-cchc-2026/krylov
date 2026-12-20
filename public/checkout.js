@@ -5,11 +5,10 @@ const keyOf=s=>s.id+'-'+s.prepared.version
 const time=new Intl.DateTimeFormat('es-CL',{timeZone:'America/Santiago',timeStyle:'short'})
 const button=(op,text,index='',primary=false)=>`<button type="button" data-cart="${op}" data-store="${index}" class="${primary?'primary wide':'cart-link'}">${text}</button>`
 
-export function cartPanel(s) {
-  if(!s.prepared.orders.some(g=>!g.reference)) return ''
+function cartPanel(s) {
   const point=s.prepared.orders.some(o=>!o.reference && (s.catalog.some(p=>p.guestDelivery && p.supplier===o.supplier) ||
     ['Electrolux','Mademsa'].includes(o.supplier)))
-  return `<section class="store-carts" data-carts="${esc(keyOf(s))}">
+  return `
     <div class="cart-results" aria-live="polite"></div>
     <details class="cart-place" hidden>
       <summary>${icon('truck')}Despacho a tu dirección${icon('chevron')}</summary>
@@ -17,8 +16,7 @@ export function cartPanel(s) {
       <small class="cart-help">${icon('lock')}<span>Completa tus datos personales solo en la tienda. Con el resumen de entrega visible, vuelve a HABITA y pulsa «Leer despacho».</span></small>
       <div class="cart-progress" aria-live="polite"></div>
       <div class="cart-address-actions"></div>
-    </details>
-  </section>`
+    </details>`
 }
 function details(s,entry) {
   return entry.lines.map(l=>{
@@ -171,7 +169,7 @@ export function bindCarts(app,state,call,toast) {
   async function send(op,index) {
     const s=state()
     const current=key
-    if(pending || !s?.prepared || current!==keyOf(s)) return
+    if(!active || pending || !s?.prepared || current!==keyOf(s)) return
     pending=true
     const supplier=entries[index]?.supplier
     const destination=['read','fill','guide','quote','attach'].includes(op)
@@ -265,7 +263,7 @@ export function bindCarts(app,state,call,toast) {
         active.querySelectorAll('[data-cart]').forEach(b=>b.disabled=false)
       }
       pending=false
-      if(current===key && entries.some(e=>e.phase==='loading')) timer=setTimeout(()=>send('status'),1400)
+      if(active && current===key && entries.some(e=>e.phase==='loading')) timer=setTimeout(()=>send('status'),1400)
     }
   }
   app.addEventListener('click',e=>{
@@ -296,11 +294,12 @@ export function bindCarts(app,state,call,toast) {
     address[e.target.name]=e.target.value
     resetQuote()
   })
-  new MutationObserver(()=>{
-    const root=app.querySelector('[data-carts]')
+  window.addEventListener('focus',()=>{if(active && entries.length) send('status')})
+  return function mount(root) {
     if(root===active) return
     active=root
     if(!root){
+      clearTimeout(timer)
       clearTimeout(expiry)
       visited.clear()
       receipts.clear()
@@ -309,6 +308,8 @@ export function bindCarts(app,state,call,toast) {
       address={street:'',number:''}
       return
     }
+    root.innerHTML=cartPanel(state())
+    root.dataset.carts=keyOf(state())
     bindDestination(root,resetQuote,address=>call({type:'dispatch',op:'locate',address,version:state().version}))
     const next=root.dataset.carts
     if(next!==key){
@@ -324,6 +325,5 @@ export function bindCarts(app,state,call,toast) {
       else send('status')
     } else if(entries.length) send('status')
     update()
-  }).observe(app,{childList:true})
-  window.addEventListener('focus',()=>{if(active && entries.length) send('status')})
+  }
 }

@@ -43,7 +43,7 @@ export async function guestStep(page,supplier){
 
 async function sameCart(page,supplier,lines,district){
   const actual=supplier===ikea ? await readIkeaCart(page)
-    : supplier===rosen ? await readRosenCart(page,lines[0])
+    : supplier===rosen ? await readRosenCart(page,lines)
     : readBasket(await page.locator('body').innerText(),await page.locator('input[id^="qty-"]:visible')
       .evaluateAll(inputs=>inputs.map(e=>[e.id,e.value])),district)
   return lines.length===Object.keys(actual.quantities).length && lines.every(l=>actual.quantities[l.sku]===l.qty) &&

@@ -6,6 +6,20 @@ const dimensions=p=>[p.width,p.depth,p.height].map(n=>n?.toLocaleString('es-CL')
 const field=(name,label,placeholder,value='',type='text',extra='')=>
   `<label>${label}<input type="${type}" name="${name}" placeholder="${placeholder}" value="${esc(String(value || ''))}" ${extra}></label>`
 const sizes=[['width','Ancho'],['depth','Fondo'],['height','Alto']]
+const symbols={Silla:'chair',Sillón:'sofa',Sofá:'sofa',Mesa:'dining','Mesa de centro':'coffee',Cama:'bed',Lavadora:'washer'}
+
+// El mueble de la visita tiene un acceso propio. Queda fuera de los filtros,
+// los contadores y las casillas de productos que se cotizan en las tiendas.
+export function ownFurniture(model,item,index=0) {
+  const size=model.transform || item
+  const measures=size && sizes.map(([key])=>size[key].toLocaleString('es-CL',{maximumFractionDigits:1})).join(' × ')+' cm'
+  return `<button type="button" class="own-furniture" data-action="focusPhoto" data-photo-index="${index}">
+    ${icon(symbols[model.target] || 'photo')}
+    <span><small>Mi mueble${model.source?' · De '+esc(model.source.store):''}</small><b>${esc(model.name)}</b>${measures?`<small class="own-size">${measures}</small>`:''}</span>
+    <strong>${item?'Ver en 3D':'Ajustar'}</strong>${icon('chevron')}
+  </button>`
+}
+
 const groupOptions=(groups,extra,key)=>options(groups.filter(g=>g.extra===extra).map(g=>[g.id,g.title+(g.extra?' · aparte':'')]),key)
 function filters({groups,query:q,suppliers,storeCount,total},state){
   const {keys,deadline}=state.settings

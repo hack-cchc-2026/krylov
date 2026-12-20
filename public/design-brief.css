@@ -41,3 +41,10 @@
   .brief-target {font-size:12px}
   .brief-target svg:first-child {display:none}
 }
+
+/* Sin unidades cargadas, el encargo se reemplaza por la invitación a cargar un proyecto. */
+.brief-load {
+  display:inline-flex;align-items:center;gap:1.2em;color:white;background:var(--ink);text-decoration:none;
+  font:560 clamp(15px,1.1vw,20px)/1.2 var(--font);padding:.87em 1.22em;border-radius:999px
+}
+.brief-load svg {width:1.22em;height:1.22em;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}

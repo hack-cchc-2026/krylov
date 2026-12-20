@@ -1,51 +1,16 @@
-import {designBrief} from './design-brief.js'
-import {unitBrowser,reviewPlan} from './unit-review.js'
+import {unitThumbnail} from './unit-thumbnail.js'
+import {coverDraft,manageCover,projectCover} from './project-cover.js'
+import {assignTypes} from './project-assignment.js'
+import {unitBrowser,reviewPlan,planSeal} from './unit-review.js'
 import {building,levelMap} from './unit-building.js'
-import {confirmLeave,esc,icon,salesEnabled} from './ui.js'
-import {libraryCover} from './site-header.js'
-import {hasPlan,openPlan,savePlan,preparePlan,viewPlan,readPlan} from './unit-plan.js'
-import {planEditor,raster,meters} from './plan-editor.js'
-import {editSolarSite,solarButton} from './solar-site.js'
+import {construction} from './unit-construction.js'
+import {confirmLeave,esc,icon,salesEnabled,pilotId,tourId} from './ui.js'
+import {connectHeader,libraryCover} from './site-header.js'
+import {filePath,recoverImages,openPlan,preparePlan,viewPlan,readPlan} from './unit-plan.js'
+import {planEditor,raster,loadPdf} from './plan-editor.js'
+import {commonPoint,editSolarSite,solarButton} from './solar-site.js'
 
 const clean=value=>String(value).normalize('NFD').replace(/\p{Mark}/gu,'').trim().toLowerCase()
-const columns={unidad:'unit',piso:'floor',tipologia:'layout',m2:'area',dormitorios:'bedrooms',banos:'bathrooms'}
-export const template='\ufeffunidad;piso;tipología;m²;dormitorios;baños\r\n201;2;A;42,6;1;1\r\n202;2;B;63,25;2;2\r\n'
-export function readCSV(text) {
-  const source=text.replace(/^\ufeff/,'').replace(/\r\n?/g,'\n').trim()
-  if (!source || source.length>1_000_000) throw new Error('Selecciona un CSV de hasta 1 MB con sus encabezados.')
-  const first=source.split('\n',1)[0]
-  const separator=first.includes(';')?';':first.includes('\t')?'\t':','
-  const rows=[]
-  let field='',row=[],quoted=false,closed=false
-  const error=()=>new Error('Fila '+(rows.length+1)+' · Revisa las comillas y el separador del archivo.')
-  for (let i=0;i<=source.length;i++) {
-    const char=source[i] ?? '\n'
-    if (quoted) {
-      if (char==='"' && source[i+1]==='"') {field+='"';i++}
-      else if (char==='"') {quoted=false; closed=true}
-      else field+=char
-    } else if (char===separator || char==='\n') {
-      row.push(field.trim())
-      field='';closed=false
-      if (char==='\n') {
-        if (row.some(Boolean)) rows.push(row)
-        row=[]
-      }
-    } else if (char==='"' && !field && !closed) quoted=true
-    else if (char==='"' || closed) throw error()
-    else field+=char
-  }
-  if (quoted) throw error()
-  const header=(rows.shift() || []).map(name=>columns[clean(name).replace('²','2')])
-  if (header.length!==6 || new Set(header).size!==6 || !header.every(name=>typeof name==='string'))
-    throw new Error('Usa las seis columnas de la plantilla. Puedes cambiar su orden.')
-  if (!rows.length || rows.length>1000) throw new Error('Carga entre 1 y 1.000 unidades a la vez.')
-  return rows.map((values,i)=>{
-    if (values.length!==header.length) throw new Error('Fila '+(i+1)+' · Se necesitan seis columnas. Para decimales con coma usa el separador de la plantilla.')
-    return Object.fromEntries(header.map((k,index)=>[k,values[index]]))
-  })
-}
-
 const dimensions=({layout,area,bedrooms,bathrooms})=>({layout,area,bedrooms,bathrooms})
 export function generate(data) {
   const first=Number(data.first),last=Number(data.last),count=Number(data.count)
@@ -64,19 +29,28 @@ const unitCount=n=>count(n,'unidad','unidades')
 const formatArea=n=>Number(n).toLocaleString('es-CL',{maximumFractionDigits:2})+' m²'
 const roomCount=u=>(u.bedrooms>0?u.bedrooms+'D':'Estudio')+' · '+u.bathrooms+'B'
 const groupKey=u=>[clean(u.project),u.district].join('/')
-const href=u=>'/?s='+u.id+'&vista=planta'
+// Solo las dos visitas de ejemplo tienen un diseño compartido. Nunca elegimos
+// automáticamente una propuesta de comprador para abrir una unidad.
+const {pilotUnit,tourUnit}=globalThis.document?.documentElement?.dataset ?? {}
+const designId=u=>u.id===tourUnit?tourId:u.id===pilotUnit?pilotId:u.id
+const href=(u,origin='')=>{
+  const id=origin==='ficha'?u.id:designId(u)
+  return '/?s='+id+'&vista=planta'+(id===u.id?'&vacio=1':'')+(salesEnabled && origin?'&desde='+origin:'')
+}
 const unique=(list,k)=>new Set(list.map(u=>u[k]))
 const getValues=form=>Object.fromEntries(new FormData(form).entries())
 const button=(action,text,graphic='',cls='')=>`<button type="button" class="${cls}" data-action="${action}">${graphic?icon(graphic):''}${text}</button>`
 const returnPath=(u,group=false)=>'/unidades.html'+(u?'?proyecto='+u.id+(group?'&todos=1':''):'')
-const link=(u,label='Abrir en 3D')=>`<a href="${href(u)}" class="open">${label}${icon('open')}</a>`
+const link=(u,label='Abrir en 3D')=>`<a href="${href(u,'ficha')}" class="open">${label}${icon('open')}</a>`
 const note='Las unidades sin trazado usan Olivo 604 como referencia.'
-const disclosure='La imagen queda en este navegador. La propuesta guarda las medidas y los muros. Vanos, cocina y vista exterior son orientativos.'
+const disclosure='El proyecto guarda el original, los muros y tus marcas. Vanos, cocina y vista exterior son orientativos.'
 const errorBox='<p class="error" role="alert" hidden></p>'
 
-async function api(action) {
-  const response=await fetch('/api/properties',action?{
-    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(action)
+async function api(action,files) {
+  const upload=files && !files.keys().next().done
+  if(upload)files.set('action',JSON.stringify(action))
+  const response=await fetch(upload?'/api/properties/files':'/api/properties',action?{
+    method:'POST',headers:upload?{}:{'Content-Type':'application/json'},body:upload?files:JSON.stringify(action)
   }:{cache:'no-store'})
   const result=await response.json().catch(()=>({}))
   if (!response.ok) throw new Error(result.error || 'No se pudo acceder al portafolio. Comprueba el servidor.')
@@ -100,7 +74,6 @@ const glyphs={
   building:'M2 21h20M4 21V5l10-3v19m0-12 6 2v10M8 8h2m-2 4h2m-2 4h2m7-2v1m0 2v1',
   pin:'M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0ZM15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
   bath:'M3 13h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM2 13h20M5 13V5a2 2 0 0 1 4 0M7 7h4M7 20l-1 2m11-2 1 2',
-  sheet:'M5 3h14a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm-1 5h16M4 14h16M10 8v13',
   search:'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM15 15l6 6',
   upload:'M12 16V3M6 9l6-6 6 6M3 15v4a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-4',
 }
@@ -322,7 +295,7 @@ function bindFields(form,districts) {
   bindDistrict(form,districts)
   const controls=Array.from(form.querySelectorAll('.unit-box input'))
   function synchronize(){
-    if(layout)layout.placeholder=bedrooms.value && bathrooms.value?autoLayout(bedrooms.value,bathrooms.value):'Automática'
+    if(layout?.tagName==='INPUT')layout.placeholder=bedrooms.value && bathrooms.value?autoLayout(bedrooms.value,bathrooms.value):'Automática'
     for(const input of controls) {
       if(input.type!=='number')continue
       input.previousElementSibling.disabled=input.value!=='' && Number(input.value)<=Number(input.min)
@@ -335,6 +308,8 @@ function bindFields(form,districts) {
     if(!value && input.required)return 'Completa este campo.'
     if(input.validity.rangeUnderflow || input.validity.rangeOverflow)return 'Entre '+input.min+' y '+input.max+'.'
     if(input===district && !districts.some(d=>clean(d)===clean(value)))return 'Elige una comuna de Chile.'
+    if(['layout','project'].includes(input.name) && value && !/^[\p{Letter}\d][\p{Letter}\d '&.,()º°’+-]*$/u.test(value))
+      return 'Empieza con una letra o número y evita símbolos especiales.'
     if(input.name==='area') {
       const area=Number(value.replace(',','.'))
       if(!/^\d+([.,]\d{1,2})?$/.test(value) || area<5 || area>9999)return 'De 5 a 9.999 m², hasta dos decimales.'
@@ -374,29 +349,122 @@ function bindFields(form,districts) {
   synchronize()
 }
 
-function planControl() {
-  return `<div class="plan-tools">
-    <label class="upload">${glyph('upload')}<span>Adjuntar plano <small>JPG, PNG o WebP</small></span>
-    <input type="file" accept="image/jpeg,image/png,image/webp" aria-label="Adjuntar plano" name="drawing"></label>
+function planControl(id) {
+  return `<div class="plan-origin" role="group" aria-label="Origen del plano">
+    <button type="button" data-action="origin:unit" aria-pressed="true">Solo el departamento</button>
+    <button type="button" data-action="origin:floor" aria-pressed="false">Piso completo</button></div>
+  <div class="plan-tools">
+    <label class="upload">${glyph('upload')}<span>Adjuntar plano <small>JPG, PNG, WebP o PDF</small></span>
+    <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" aria-label="Adjuntar plano" name="drawing"></label>
     ${button('example','Usar ejemplo · 65 m²','plan')}
-    <div class="plan-actions" hidden>${button('plan','Ver plano','eye')}${button('remove-plan','Quitar','close')}</div>
+    <div class="plan-actions" hidden>${button('plan','Ver plano','eye')}${id?'<a hidden download href="'+filePath(id,'plan')+'/original">Descargar original</a>':''}${button('replicate','Replicar a…','layers')}${button('remove-plan','Quitar','close')}</div>
   </div><div class="plan-status" role="status"></div>`
 }
 
-function importExample(target){
-  // La muestra y el archivo descargable comparten la misma fuente.
-  const sample=template.trim().split('\r\n').map(row=>row.split(';'))
-  const [head,...body]=sample
-  target.innerHTML=`<div class="csv-preview"><div>
-    <p class="kicker">Plantilla CSV</p><h2>Una fila por unidad</h2>
-    <p>Conserva los seis encabezados, en el orden que prefieras.</p></div>
-    <div class="sample-sheet">
-      <div>${glyph('sheet')}plantilla-habita.csv</div>
-      <table><thead><tr>${head.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')}</tr></thead>
-      <tbody>${body.map(row=>'<tr>'+row.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>').join('')}</tbody></table>
-    </div>
-    <p>Para superficies con coma decimal, separa las columnas con punto y coma.</p></div>`
+// Un PDF puede traer varias láminas: se elige la página del plano con miniaturas.
+// Se prepara una vista de la página y se conserva el PDF al guardar.
+async function choosePdf(file) {
+  const pdf=await loadPdf(file)
+  try {
+    if(pdf.count===1)return await pdf.blob(1)
+    const dialog=document.createElement('dialog')
+    dialog.className='unit-dialog pdf-pages'
+    dialog.setAttribute('aria-labelledby','pdf-title')
+    dialog.innerHTML=`<form method="dialog"><div class="group-title"><h2 id="pdf-title">Elige la página del plano</h2>
+      <button type="button" data-close aria-label="Cerrar">${icon('close')}</button></div>
+      <p>${esc(file.name)} · ${pdf.count} páginas</p>
+      <div class="pdf-grid">${Array.from({length:pdf.count},(_,i)=>
+        `<button type="button" data-page="${i+1}" aria-label="Página ${i+1}"><span class="pdf-thumb"></span><b>Página ${i+1}</b></button>`).join('')}</div></form>`
+    document.body.append(dialog)
+    dialog.showModal()
+    // Las miniaturas se dibujan una a una, sin bloquear la elección.
+    ;(async()=>{
+      for(let n=1;n<=pdf.count && dialog.isConnected;n++) {
+        try {
+          const url=await pdf.thumbnail(n)
+          const holder=dialog.querySelector(`[data-page="${n}"] .pdf-thumb`)
+          if(holder)holder.innerHTML=`<img alt="Miniatura de la página ${n}" src="${url}">`
+        } catch {break}
+      }
+    })()
+    const page=await new Promise(resolve=>{
+      dialog.onclick=e=>{
+        const choice=e.target.closest('[data-page]')
+        if(choice)return resolve(Number(choice.dataset.page))
+        if(e.target.closest('[data-close]') || e.target===dialog)resolve(null)
+      }
+      dialog.oncancel=()=>resolve(null)
+    })
+    dialog.close()
+    dialog.remove()
+    return page?await pdf.blob(page):null
+  } finally {pdf.destroy()}
 }
+
+// Replica el plano de una unidad (la planta tipo) a otras del mismo proyecto. Las unidades con
+// plano propio se muestran marcadas y solo se reemplazan si se eligen de forma explícita.
+function replicateDialog(source,units,onDone) {
+  const same=units.filter(u=>u.id!==source.id && groupKey(u)===groupKey(source) && u.role==='inmobiliaria')
+  const column=u=>String(u.unit).replace(/\D/g,'').slice(-2)
+  const own=u=>!!u.geometry && (u.plan?.source ?? 'unit')==='unit'
+  const fits=u=>Math.abs(u.area-source.area)<=Math.max(.05,.01*u.area)
+  const sorted=[...same].sort(orderedUnits)
+  const columns=[...new Set(sorted.map(column))].sort()
+  const floors=[...new Set(sorted.map(u=>u.floor))].sort((a,b)=>a-b)
+  const dialog=document.createElement('dialog')
+  dialog.className='unit-dialog replicate'
+  dialog.setAttribute('aria-labelledby','replicate-title')
+  dialog.innerHTML=`<form><div class="group-title"><h2 id="replicate-title">Replicar el plano de ${esc(source.unit)} a…</h2>
+    <button type="button" data-close aria-label="Cerrar">${icon('close')}</button></div>
+    <p>Solo cambia el plano de las unidades marcadas. El diseño y el presupuesto de cada visita no se modifican.</p>
+    <div class="chips" role="group" aria-label="Elegir por terminación">${columns.map(c=>
+      `<button type="button" data-chip="col:${c}" aria-pressed="false">Terminación ${esc(c)}</button>`).join('')}</div>
+    <div class="chips" role="group" aria-label="Elegir por piso">${floors.map(f=>
+      `<button type="button" data-chip="floor:${f}" aria-pressed="false">Piso ${f}</button>`).join('')}</div>
+    <div class="replicate-list" role="group" aria-label="Unidades">${sorted.map(u=>{
+      const note=!fits(u)?'Otra superficie ('+formatArea(u.area)+')':own(u)?'Plano propio · excepción':u.geometry?'Plano replicado':'Sin plano'
+      return `<label class="${own(u)?'exception':''}"><input type="checkbox" name="unit" value="${u.id}" data-col="${column(u)}" data-floor="${u.floor}"
+        data-own="${own(u)}" ${fits(u)?'':'disabled'}><span>${esc(u.unit)}</span><small>${note}</small></label>`}).join('')}</div>
+    <label class="mirror-choice">Espejo <select name="mirror"><option value="none">Sin espejo</option>
+      <option value="x">Reflejar ↔ (izquierda y derecha)</option><option value="z">Reflejar ↕ (arriba y abajo)</option></select></label>
+    ${errorBox}<button class="primary" type="submit">Replicar plano</button></form>`
+  document.body.append(dialog)
+  dialog.showModal()
+  const form=dialog.querySelector('form')
+  const boxes=[...form.querySelectorAll('[name=unit]')]
+  const chips=[...form.querySelectorAll('[data-chip]')]
+  const members=chip=>{
+    const [kind,value]=chip.dataset.chip.split(':')
+    return boxes.filter(b=>!b.disabled && b.dataset.own!=='true' && b.dataset[kind==='col'?'col':'floor']===value)
+  }
+  // Un chip marca o desmarca su grupo; las excepciones nunca se marcan por esta vía.
+  for(const chip of chips)chip.onclick=()=>{
+    const on=chip.getAttribute('aria-pressed')!=='true'
+    chip.setAttribute('aria-pressed',String(on))
+    for(const box of members(chip))box.checked=on
+  }
+  const close=()=>{dialog.close();dialog.remove()}
+  dialog.onclick=e=>{if(e.target.closest('[data-close]') || e.target===dialog)close()}
+  dialog.oncancel=close
+  form.onsubmit=async e=>{
+    e.preventDefault()
+    const chosen=boxes.filter(b=>b.checked)
+    const submit=form.querySelector('[type=submit]')
+    form.querySelector('.error').hidden=true
+    if(!chosen.length)return showError(form,new Error('Elige al menos una unidad.'))
+    submit.disabled=true
+    try {
+      const {units:updated}=await api({type:'applyTypical',typicalId:source.id,unitIds:chosen.map(b=>b.value),
+        mirror:form.elements.mirror.value,overwrite:chosen.filter(b=>b.dataset.own==='true').map(b=>b.value)})
+      close()
+      onDone(updated)
+    } catch(error) {
+      showError(form,error)
+      submit.disabled=false
+    }
+  }
+}
+
 function studio(target,data,rows,bulk) {
   const title=data.project?.trim()
   const district=data.district?.trim()
@@ -425,33 +493,16 @@ function studio(target,data,rows,bulk) {
   }
 }
 
-const modeLabels={floors:'Por pisos',single:'Una unidad',csv:'Importar CSV'}
-const modeIcons={floors:'layers',single:'home',csv:'sheet'}
-function entry(mode,data,csvTitle) {
-  if (mode==='csv') return `<div class="csv">
-    <label class="drop">${glyph('upload')}<strong>${esc(csvTitle || 'Seleccionar o arrastrar un CSV')}</strong>
-    <small>Hasta 1.000 unidades · UTF-8 · 1 MB</small>
-    <input type="file" name="csv" aria-label="Importar archivo CSV" accept=".csv,text/csv"></label>
-    <div class="csv-actions"><a href="data:text/csv;charset=utf-8,${encodeURIComponent(template)}" download="plantilla-habita.csv">${icon('save')}Descargar plantilla CSV</a>
-      <button type="button" data-action="remove-csv" ${csvTitle?'':'hidden'}>${icon('close')}Quitar archivo</button>
-    </div></div>`
-  if (mode==='single') return single(data,true)+planControl()
-  return `<div class="grid three">${number('first','Primer piso',data.first,1,200)}${number('last','Último piso',data.last,1,200)}${number('count','Unidades por piso',data.count,1,99)}</div>
-    ${essentials(data)}
-    ${planControl()}`
-}
-
 function rowsTable(rows,review=false) {
   const columns=['Unidad','Piso','Tipología','Superficie','Acciones']
   return `<div class="table" role="table" aria-label="Unidades de ${esc(rows[0].project)}">
     <div class="labels" role="row">${columns.map(c=>`<span role="columnheader">${c}</span>`).join('')}</div>${rows.map(u=>{
       const code=esc(u.unit)
-      const details=u.role==='inversionista'?returnPath(u):'/unidades.html?disenar='+u.id
-      const identity=!review?`<a href="${details}" aria-label="Ver departamento ${code}">${code} ${icon('chevron')}</a>`:code
+      const identity=review?code:`<a href="/unidades.html?disenar=${u.id}" aria-label="Vista previa de la unidad ${code}"><span>${code} ${icon('open')}</span>${salesEnabled?'<small class="view-caption">Vista previa</small>':''}</a>`
       const index=review && review.get(u)
       const remove=review?.size>1?`<button type="button" class="remove" data-action="omit:${index}" aria-label="Quitar unidad ${code}" title="Quitar unidad ${code}">${icon('close')}<span>Quitar</span></button>`:''
       return `<article class="row" role="row" ${review?'':'id="unit-'+u.id+'"'}>
-        <strong role="rowheader">${identity}${u.geometry?'<small>Plano 3D</small>':''}${u.solar?'<small>N a '+u.solar.north.toLocaleString('es-CL')+'°</small>':''}</strong>
+        <strong role="rowheader">${identity}${u.geometry && (review || !salesEnabled)?'<small>Plano 3D</small>':''}${review?'':planSeal(u)}${u.solar?'<small>N a '+u.solar.north.toLocaleString('es-CL')+'°</small>':''}</strong>
         <span role="cell" class="floor"><i>Piso </i>${u.floor}</span>
         <div class="unit-layout" role="cell"><span class="layout">${esc(u.layout)}</span>
           ${u.layout!==autoLayout(u.bedrooms,u.bathrooms)?'<small class="rooms">'+roomCount(u)+'</small>':!u.bedrooms?'<small class="rooms">'+count(u.bathrooms,'baño')+'</small>':''}</div>
@@ -459,87 +510,113 @@ function rowsTable(rows,review=false) {
         <div class="actions" role="cell">${review?
           `<button type="button" data-action="edit:${index}" aria-label="Editar unidad ${code}">${icon('edit')}Editar</button>${remove}`:
           `<a href="/unidades.html?unidad=${u.id}" class="edit" aria-label="Ficha de ${code}">${icon('edit')}Ficha</a>
-          ${salesEnabled && u.role==='inmobiliaria'
-            ? `<a href="/ventas.html?unidad=${u.id}" class="open" aria-label="Propuestas de la unidad ${code}">Propuestas${icon('open')}</a>`
-            : `<a href="${href(u)}" class="open" aria-label="Abrir en 3D la unidad ${code}">Abrir en 3D${icon('open')}</a>`}`}</div>
+          <a href="${href(u,'proyectos')}" class="open" aria-label="Ver en 3D la unidad ${code}">Ver en 3D${icon('open')}</a>`}</div>
       </article>`
     }).join('')}</div>`
 }
 
 // Los valores internos conservan el formato de las unidades ya guardadas.
-const entries=[
-  {name:'proyecto',role:'inmobiliaria'},
-  {name:'departamento',role:'inversionista'}
-]
-const extendLink=u=>`<a class="secondary" href="/unidades.html?ampliar=${u.id}">${icon('plus')}Agregar unidades</a>`
+// Las unidades se cargan siempre dentro de un proyecto. Los enlaces antiguos
+// a la alta individual se redirigen a la carga por proyecto.
+const entries=[{name:'proyecto',role:'inmobiliaria'}]
+const extendLink=u=>`<a class="secondary" href="/unidades.html?ampliar=${u.id}">${icon('plus')}Agregar unidad</a>`
 const orderedUnits=(a,b)=>a.floor-b.floor || a.unit.localeCompare(b.unit,'es-CL',{numeric:true})
 
-function homeDetails(list,u,siblings) {
-  const building=u.role==='inmobiliaria'
-  const back=building?returnPath(u):returnPath()
+function homeDetails(list,u) {
   document.title=u.label+' · HABITA'
   list.innerHTML=`<section class="group property-card">
-    ${reviewPlan(u)}
+    ${unitThumbnail(u,designId(u),{interactive:true})}
     <div class="property-summary">
-      ${siblings?'':`<a class="back" href="${back}">${icon('arrow')}${building?'Volver al proyecto':'Todos los proyectos'}</a>`}
-      <p class="unit-location">${glyph('pin')}${esc(u.district)}
-        ${salesEnabled?`<a class="sales-link" href="/ventas.html?unidad=${u.id}">Propuestas de venta ${icon('open')}</a>`:''}</p>
+      <p class="unit-location">${glyph('pin')}${esc(u.district)} ${planSeal(u)}</p>
       <div class="property-title">
         <h1 id="library-title">${esc(u.label)}</h1>
-        ${siblings?.length>1?`${icon('chevron')}<select aria-label="Cambiar departamento">
-          ${siblings.map(other=>`<option value="${other.id}" ${other.id===u.id?'selected':''}>${esc(other.label)}</option>`).join('')}
-        </select>`:''}
       </div>
       <dl><div><dt>Piso</dt><dd>${u.floor}</dd></div>
         <div><dt>Superficie útil</dt><dd>${formatArea(u.area)}</dd></div>
         <div><dt>Distribución</dt><dd>${roomCount(u)}</dd></div>
         ${u.solar?'<div><dt>Norte del plano</dt><dd>'+u.solar.north.toLocaleString('es-CL')+'°</dd></div>':''}
       </dl>
-      <div class="unit-design"></div>
-      <div class="row">${link(u,'Ver diseño actual')}<a href="/unidades.html?unidad=${u.id}" class="edit">${icon('edit')}Editar ficha</a></div>
+      <div class="row"><a href="${href(u,'proyectos')}" class="open">Abrir en 3D ${icon('open')}</a><a href="/unidades.html?unidad=${u.id}" class="edit">${icon('edit')}Editar ficha</a></div>
     </div>
   </section>`
-  designBrief(list.querySelector('.unit-design'),{unit:u})
-  const switcher=list.querySelector('.property-title select')
-  if(switcher)switcher.onchange=()=>location.assign(returnPath({id:switcher.value}))
-  // La ficha mantiene el trazado acotado si WebGL no está disponible.
-  if(u.geometry) {
-    const figure=list.querySelector('figure')
-    const frame=document.createElement('div')
-    frame.className='portfolio-model'
-    figure.prepend(frame)
-    import('./plan-preview.js').then(({previewModel})=>{
-      if(!frame.isConnected)return
-      previewModel(frame,u.geometry)
-      figure.querySelector('svg[role=img]').remove()
-      figure.querySelector('figcaption').innerHTML=icon('orbit')+'Arrastra para girar tu plano'
-    }).catch(()=>frame.remove())
+}
+
+// Una tarjeta por edificio. Si tiene una sola unidad se abre directamente
+// su recorrido. El inventario completo queda disponible en el mismo lugar.
+function projectGallery(list,units){
+  const projects=[...Map.groupBy(units,groupKey).values()].reverse()
+  list.innerHTML=`<div class="library-heading"><h1 id="library-title">Mis proyectos</h1>
+    <a class="add-project" href="/unidades.html?nuevo=proyecto">${icon('plus')}Cargar proyecto</a></div>
+    ${projects.length>3?`<label class="project-search">${glyph('search')}<input type="search" aria-label="Buscar proyecto" placeholder="Buscar proyecto, comuna o unidad"></label>`:''}
+    <div class="project-grid"></div><p role="status" hidden>No encontramos proyectos con ese nombre o unidad.</p>`
+  const grid=list.querySelector('.project-grid')
+  const search=list.querySelector('input')
+  function tile(group){
+    const unit=group.find(u=>u.geometry) || group[0]
+    const single=group.length===1
+    const floors=unique(group,'floor').size
+    const more=returnPath(unit,true)
+    const target=single?href(unit,'lista'):more
+    const label=single?'Ver en 3D':'Ver unidades'
+    const detail=single?`Unidad ${esc(unit.unit)} · ${formatArea(unit.area)} · ${roomCount(unit)}`:
+      `${unitCount(group.length)} · ${count(floors,'piso')}`
+    return `<article class="project-tile" id="unit-${unit.id}">
+      <a class="tile-body" href="${target}" aria-label="${label} · ${esc(single?unit.label:unit.project)}">
+        ${single?unitThumbnail(unit,designId(unit)):'<figure class="unit-illustration"></figure>'}
+        <div class="tile-text">
+          <p>${esc(unit.district)}</p>
+          <h2>${esc(unit.project)}</h2>
+          <p>${detail}</p>
+          ${single && !unit.geometry && unit.id!==pilotUnit?'<p>Plano de referencia</p>':''}
+        </div>
+        <span class="tile-open">${label} ${icon('arrow')}</span>
+      </a>
+      ${single?`<a class="tile-manage" href="${more}" aria-label="Gestionar ${esc(unit.project)}">${icon('layers')}Gestionar</a>`:''}
+    </article>`
   }
+  function show(){
+    const term=clean(search?.value || '')
+    const visible=term?projects.filter(rows=>rows.some(u=>clean(u.label+' '+u.district).includes(term))):projects
+    grid.innerHTML=visible.map(tile).join('')
+    visible.forEach((group,i)=>{
+      if(group.length>1)projectCover(grid.children[i].querySelector('figure'),group)
+    })
+    list.querySelector(':scope > [role=status]').hidden=!!visible.length
+  }
+  show()
+  if(search)search.oninput=show
+  const item=document.getElementById(location.hash.slice(1))
+  if(item?.classList.contains('project-tile'))item.scrollIntoView({block:'nearest'})
 }
 
 function portfolio(main,units,added=[]) {
+  connectHeader()
   const params=new URLSearchParams(location.search)
   const selected=units.find(u=>u.id===params.get('proyecto'))
-  if(!units.length)return location.replace('/inicio.html#empezar')
   document.title='Proyectos · HABITA'
+  if(!units.length){
+    if(!salesEnabled)return location.replace('/inicio.html#inicio')
+    main.innerHTML=`<section class="empty"><div><h1>Proyectos</h1>
+      <p>Empieza con un departamento o agrega varios pisos de un edificio.</p>
+      <a href="/unidades.html?nuevo=proyecto">Cargar proyecto ${icon('arrow')}</a></div></section>`
+    return
+  }
   main.innerHTML=`<section class="unit-library" aria-labelledby="library-title">
     <div class="library-content">
       ${added.length && added[0].role==='inmobiliaria'?`<div class="saved-units">
         <span role="status">${icon('check')}${added.length===1?'Unidad guardada':unitCount(added.length)+' guardadas'}</span>
-        ${salesEnabled
-          ? `<a href="/ventas.html?unidad=${added[0].id}&amp;nueva=1">Nueva propuesta para ${esc(added[0].unit)} ${icon('arrow')}</a>`
-          : `<a href="${href(added[0])}">Amoblar unidad ${esc(added[0].unit)} ${icon('arrow')}</a>`}
+        <a href="${href(added[0],'proyectos')}">Abrir unidad ${esc(added[0].unit)} en 3D ${icon('arrow')}</a>
       </div>`:''}
       <div class="portfolio-list"></div>
     </div>
   </section>`
   const list=main.querySelector('.portfolio-list')
   const design=units.find(u=>u.id===params.get('disenar'))
+  if(design)return homeDetails(list,design)
+  if(salesEnabled && !selected)return projectGallery(list,units)
+  if(salesEnabled)units=units.filter(u=>groupKey(u)===groupKey(selected))
   const groups=Map.groupBy(units,groupKey)
-  const singleBuilding=groups.size===1 && units.length<=10 && units.every(u=>u.role==='inversionista')
-  if(singleBuilding)return homeDetails(list,design || selected || units[0],[...units].sort(orderedUnits))
-  if(design || (selected?.role==='inversionista' && !params.has('todos')))return homeDetails(list,design || selected)
-  list.insertAdjacentHTML('beforebegin','<h1 class="project-title" id="library-title">Elige un departamento</h1>')
+  list.insertAdjacentHTML('beforebegin',`<h1 class="project-title" id="library-title">${units.length===1?'Gestionar proyecto':'Elige un departamento'}</h1>`)
   // El edificio reúne todas las altas. La fila del lote conserva el acceso a su ampliación.
   const projects=new Map()
   for(const [key,group] of groups){
@@ -566,8 +643,24 @@ function portfolio(main,units,added=[]) {
         <h2 title="${esc(u.project)}">${esc(u.project)}</h2>
         <p>${esc(u.district)} · ${count(floors,'piso')} · ${unitCount(rows.length)}</p>
       </div>
-      <div class="tower" aria-hidden="true"></div>
+      ${rows.length===1?`<a class="tower unit-tower" href="/unidades.html?disenar=${u.id}" aria-label="Vista previa de ${esc(u.label)}">${unitThumbnail(u,designId(u))}</a>`:'<div class="tower" aria-hidden="true"></div>'}
+      ${rows.length>1?'<div data-cover></div>':''}
+      ${solarButton(u.solar,rows.length>1,rows.length>1?rows:null)}
       <div class="project-actions">${floors>1?'<small></small>':''}${extendLink(u)}</div>`
+      if(rows.length>1)manageCover(model.querySelector('[data-cover]'),rows)
+      model.querySelector('[data-site]').onclick=async()=>{
+        const change=rows.length>1
+          ?await editSolarSite({rows,district:u.district,persist:true})
+          :await editSolarSite({unit:u})
+        if(change===undefined)return
+        const targets=rows.length>1?change.rows:rows
+        const value=rows.length>1?change.solar:change
+        for(const target of targets)target.solar=value
+        currentGroup=null
+        results.querySelector('.filters').dispatchEvent(new Event('input'))
+        model.querySelector('[data-site]').focus({preventScroll:true})
+        notice((value?'Orientación guardada en ':'Se quitó la orientación de ')+unitCount(targets.length))
+      }
       if(floors>1)model.querySelector('.tower').onclick=event=>{
         const level=event.target.closest('[data-level]')
         if(!level)return
@@ -576,8 +669,8 @@ function portfolio(main,units,added=[]) {
         floor.dispatchEvent(new Event('input',{bubbles:true}))
       }
     }
-    draw(model.querySelector('.tower'),filters.floor)
-    const tip=model.querySelector('small')
+    if(rows.length>1)draw(model.querySelector('.tower'),filters.floor)
+    const tip=model.querySelector('.project-actions small')
     if(tip)tip.textContent=filters.floor?'Piso '+filters.floor+' seleccionado':'Toca un piso para filtrar'
   }
   unitBrowser(results,ordered,{groupKey,selected,prior,searchIcon:glyph('search'),onChange:sync,render:rows=>{
@@ -594,12 +687,18 @@ function portfolio(main,units,added=[]) {
         ${rowsTable(group)}</section>`
     }).join('')
   }})
+  if(units.length===1){
+    results.querySelector('.filters').hidden=true
+    results.querySelector('.unit-navigation').hidden=true
+  }
   if(focus) {
     const row=document.getElementById('unit-'+focus.id)
     row?.setAttribute('aria-current','true')
     row?.scrollIntoView({block:'nearest'})
   }
   const project=results.querySelector('[data-filter=project]')
+  if(units.some(u=>!u.geometry && u.id!==pilotUnit))results.insertAdjacentHTML('beforeend','<p class="note">'+note+'</p>')
+  if(!project)return
   function syncPath(){
     main.querySelector('.saved-units')?.remove()
     const first=groups.get(project?.value)?.[0]
@@ -608,82 +707,160 @@ function portfolio(main,units,added=[]) {
   }
   results.querySelector('.filters').addEventListener('input',syncPath)
   results.querySelector('.clear-match').addEventListener('click',syncPath)
-  if(units.some(u=>!u.geometry))results.insertAdjacentHTML('beforeend','<p class="note">'+note+'</p>')
 }
 
 async function editor(main,all,role,current,extend) {
-  const bulk=role==='inmobiliaria' && !current
   const lastFloor=extend?Math.max(...all.units.filter(u=>groupKey(u)===groupKey(extend)).map(u=>u.floor)):0
   const defaults={first:lastFloor+1,last:lastFloor+(extend?1:6),count:4,bedrooms:1,bathrooms:1}
   let data={...defaults,...(current || (extend?{project:extend.project,district:extend.district}:{}))}
   const initial=data
   let site=current?.solar, siteDistrict=current?.district
+  const buildingPoint=extend || current?commonPoint(all.units.filter(row=>
+    groupKey(row)===groupKey(extend || current))):undefined
   const params=new URLSearchParams(location.search)
-  const importCSV=bulk && !extend && !params.has('ejemplo') && params.get('modo')==='csv'
-  let mode=importCSV?'csv':bulk?'floors':'single',preview=[],csvRows=[],csvTitle='',saving=false
-  let file,thumbnail,sample,previousRows,originalFields,attached=!!current && await hasPlan(current.id)
+  const cancelPath=extend?returnPath(extend,true):params.get('desde')==='inicio'?'/inicio.html':returnPath()
+  let mode=params.get('modo')==='floors' && !current?'floors':'single'
+  let step=current?'edit':'project',preview=[],saving=false,previousRows,originalFields
+  const stored=current && await readPlan(current.id)
+  let attached=!!stored
+  const cover=coverDraft()
   const validDistrict=new Map(all.districts.map(name=>[clean(name),name]))
-  const drawing=planEditor(()=>planActions())
+  const assignments=new Map()
+  const newType=values=>({values:dimensions(values),drawing:planEditor(planActions)})
+  const drafts={single:[newType(data)],floors:[newType({...data,layout:'Tipo A'})]}
+  let types=drafts[mode]
+  let active=types[0]
+  data={...data,...active.values}
   if(current?.geometry || attached) {
-    if(attached) thumbnail=await readPlan(current.id).catch(()=>null)
-    drawing.read(thumbnail?await raster(thumbnail):null,current.area,current.geometry)
+    if(attached)active.thumbnail=stored
+    active.drawing.read(active.thumbnail?await raster(active.thumbnail):null,current.area,current.geometry,current.plan)
   }
-  const title=current?'Ficha de unidad':extend?'Agregar unidades':bulk?'Nuevo proyecto':'Nuevo departamento'
+  const title=current?'Ficha de unidad':extend?'Agregar unidades':'Nuevo proyecto'
   document.title=title+' · HABITA'
-  function proposed(values=data) {
-    if (mode==='floors') return generate(values)
-    if (mode==='csv') {
-      if (!csvRows.length) throw new Error('Selecciona el archivo CSV con las unidades del proyecto.')
-      return csvRows
-    }
-    return [{unit:values.unit,floor:values.floor,...dimensions(values)}]
+  const multiple=()=>mode==='floors' && types.length>1
+  function selectType(type) {
+    active.drawing.unmount()
+    active=type
+    data={...data,...type.values}
+  }
+  function proposed() {
+    if(mode==='single')return [{unit:data.unit,floor:data.floor,...dimensions(data)}]
+    return generate(data).map(row=>{
+      const model=assignments.get(row.unit) ?? 0
+      return {...row,...types[model].values,model}
+    })
   }
   function payload(type,rows=preview) {
     const project=data.project.trim() || 'Departamento'
-    const geometry=mode==='csv'?undefined:drawing.getPlan(rows[0]?.area) || undefined
-    return {type,role,project,district:data.district,geometry,units:rows.map(u=>({unit:u.unit,floor:u.floor,...dimensions(u),solar:u.solar}))}
+    const units=rows.map(u=>({unit:u.unit,floor:u.floor,...dimensions(u),solar:u.solar}))
+    // Cada plano se transmite una vez. El vínculo sigue a la unidad incluso
+    // si se renumera, se filtran los resultados o se quitan departamentos.
+    const plans=[]
+    const groups=Map.groupBy(rows.keys(),i=>rows[i].model ?? 0)
+    for(const [model,indices] of groups) {
+      const {drawing}=types[model]
+      const geometry=drawing.getPlan(rows[indices[0]].area)
+      if(geometry)plans.push({indices,geometry,plan:drawing.getMeta()})
+    }
+    const batch=plans.length?{units,plans}:{units}
+    if(extend)return {type:'extend',projectOf:extend.id,preview:type==='preview'||undefined,...batch}
+    return {type,role,project,district:data.district,...batch}
+  }
+  async function validate(rows) {
+    const {units}=await api(payload('preview',rows))
+    return units.map((unit,i)=>({...unit,model:rows[i].model ?? 0,sourceUnit:rows[i].sourceUnit ?? rows[i].unit}))
+  }
+  // Se conserva la posición original aunque la revisión cambie el número.
+  // Así, corregir otra celda de la tabla no restaura unidades excluidas.
+  function reconcile(raw) {
+    const reviewed=new Map(preview.map(row=>[row.sourceUnit,row]))
+    const rows=[]
+    for(const row of raw) {
+      const prior=previousRows?.get(row.unit)
+      const edited=reviewed.get(row.unit)
+      if(!prior)rows.push({...row,solar:site})
+      else if(edited) {
+        const sameType=prior.type===types[row.model ?? 0] && prior.values===JSON.stringify(dimensions(row))
+        rows.push({...row,...(sameType?dimensions(edited):{}),sourceUnit:row.unit,
+          unit:edited.unit,floor:prior.floor===row.floor?edited.floor:row.floor,solar:edited.solar})
+      }
+    }
+    return rows.length?rows:raw.map(row=>({...row,solar:site}))
+  }
+  function capture(form) {
+    const values=getValues(form)
+    delete values.drawing
+    data={...data,...values}
+    active.values=dimensions(data)
   }
   function draw() {
     const form=main.querySelector('#entry')
-    data={...data,...getValues(form)}
-    let rows=[]
-    try {rows=proposed()} catch { /* La validación se muestra al revisar. */ }
+    capture(form)
+    if(step==='assign')return
     const visual=main.querySelector('.visual')
-    if(mode==='csv' && !rows.length){
-      if(!visual.querySelector('.csv-preview'))importExample(visual)
-    } else if(mode==='csv' || !drawing.render(visual,data.area)){
+    let rows=[]
+    try {rows=proposed()} catch { /* Los campos incompletos se validan al avanzar. */ }
+    if(!(step==='plans' || current) || !active.drawing.render(visual,data.area,data)) {
       const district=validDistrict.get(clean(data.district))
-      studio(visual,{...data,district},rows,bulk && mode!=='single')
+      studio(visual,{...data,district},rows,mode==='floors')
     }
+    const total=form.querySelector('[data-total]')
+    const photo=form.querySelector('[data-cover]')
+    if(photo)photo.hidden=rows.length<2
+    if(total)total.textContent=rows.length?unitCount(rows.length)+' · '+rows[0].unit+' a '+rows.at(-1).unit:'Revisa el rango de pisos'
+    const tab=form.querySelector('[data-action^="type:"][aria-pressed=true]')
+    if(tab)tab.textContent=data.layout || 'Sin nombre'
     planActions()
-    const label=main.querySelector('#next span')
-    const needsCSV=mode==='csv' && !csvRows.length
-    label.parentElement.type=needsCSV?'button':'submit'
-    label.textContent=needsCSV?'Elegir archivo CSV':current?'Guardar cambios':!rows.length?'Revisar unidades':rows.length===1?'Revisar unidad':'Revisar '+unitCount(rows.length)
   }
-  function pendingChanges(form) {
-    if(!form)return !!main.querySelector('.review')
-    if(site!==current?.solar || drawing.hasWalls && drawing.dirty)return true
-    const values=getValues(form)
-    if(current)return file!==undefined || originalFields!==JSON.stringify(values)
-    if(file || csvRows.length)return true
-    return Object.entries({...data,...values}).some(([key,value])=>
-      typeof value!=='object' && String(value??'')!==String(initial[key]??''))
+  // El ejemplo ya incluye campos y muros. Solo se protege lo que el usuario cambió.
+  const changedFields=(values,base)=>Object.entries(values).some(([key,value])=>
+    typeof value!=='object' && String(value??'')!==String(base[key]??''))
+  const reviewValues=()=>JSON.stringify(preview.map(({unit,floor,area,layout,bedrooms,bathrooms,solar})=>
+    [unit,floor,area,layout,bedrooms,bathrooms,solar]))
+  let originalRows
+  function drawingValues() {
+    try {return JSON.stringify([active.drawing.origin,active.drawing.getPlan(data.area),active.drawing.getMeta()])}
+    catch {return null}
+  }
+  let originalDrawing=current && drawingValues()
+  function pendingChanges(form=main.querySelector('#entry')) {
+    if(JSON.stringify(site??null)!==JSON.stringify(current?.solar??null))return true
+    const values=form?getValues(form):{}
+    if(current)return active.file!==undefined || originalFields!==JSON.stringify(values) ||
+      active.drawing.dirty && drawingValues()!==originalDrawing
+    if(Object.values(drafts).some(group=>group!==types && group.some(type=>type.file || type.values.area)))return true
+    if(cover.dirty || types.length>1 || active.file && !active.sample)return true
+    if(active.sample && (changedFields(active.sample.previous,initial) || drawingValues()!==active.sample.drawing))return true
+    return changedFields({...data,...values},active.sample?.applied || (mode==='floors'?{...initial,layout:'Tipo A'}:initial)) ||
+      originalRows!==undefined && originalRows!==reviewValues()
   }
   // No descartamos un plano o una revisión al cambiar de sección.
   function checkExit(event) {
     if(event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)return
-    const exit=event.target.closest('.site-header a,.heading .back,.bottom a:not(.open)')
-    if(!exit)return
-    if(saving) {
+    const exit=event.target.closest('a[href]')
+    if(!exit || exit.hasAttribute('download') || exit.target==='_blank')return
+    if(saving || cover.busy) {
       event.preventDefault()
       notice('Espera a que termine la operación.')
-    } else if(pendingChanges(main.querySelector('#entry'))) {
+    } else if(pendingChanges()) {
       event.preventDefault()
-      confirmLeave(exit.href)
+      confirmLeave(()=>{
+        stopWatching()
+        location.assign(exit.href)
+      })
     }
   }
+  function beforeUnload(event) {
+    if(!pendingChanges())return
+    event.preventDefault()
+    event.returnValue=true
+  }
+  function stopWatching() {
+    document.removeEventListener('click',checkExit)
+    window.removeEventListener('beforeunload',beforeUnload)
+  }
   document.addEventListener('click',checkExit)
+  window.addEventListener('beforeunload',beforeUnload)
   function planActions() {
     const actions=main.querySelector('.plan-actions')
     if (!actions) return
@@ -695,35 +872,48 @@ async function editor(main,all,role,current,extend) {
       if(changed && control.matches('a'))control.outerHTML='<button class="save-open" type="submit">Guardar y abrir en 3D '+icon('arrow')+'</button>'
       else if(!changed && control.matches('button'))control.outerHTML=link(current)
     }
-    actions.hidden=!drawing.hasWalls && !thumbnail && !(attached && file!==null)
-    actions.querySelector('[data-action=plan]').hidden=!thumbnail && !attached
+    actions.hidden=!active.drawing.hasWalls && !active.thumbnail && !(attached && active.file!==null) && !current?.geometry
+    actions.querySelector('[data-action=plan]').hidden=!active.thumbnail && !attached
+    if(current)actions.querySelector('a[download]').hidden=!attached || active.file!==undefined
+    // Replicar parte de un plano ya guardado: no se ofrece con cambios sin guardar.
+    actions.querySelector('[data-action=replicate]').hidden=!current?.geometry || active.drawing.dirty || active.file!==undefined
+    for(const origin of main.querySelectorAll('[data-action^="origin:"]'))
+      origin.setAttribute('aria-pressed',String(origin.dataset.action.slice(7)===active.drawing.origin))
     main.querySelector('[data-action=example]').hidden=!!current || !actions.hidden || !!extend
-    main.querySelector('.upload span').innerHTML=actions.hidden?'Subir plano <em>Opcional</em><small>JPG, PNG o WebP · Hasta 8 MB</small>':'Cambiar plano <small>Solo en este navegador</small>'
+    main.querySelector('.upload span').innerHTML=actions.hidden?'Subir plano <em>Opcional</em><small>JPG, PNG, WebP o PDF · Hasta 8 MB</small>':'Cambiar plano <small>Original en el proyecto</small>'
+    const reuse=main.querySelector('.reuse-plan')
+    if(reuse)reuse.hidden=!actions.hidden
     const status=main.querySelector('.plan-status')
-    status.innerHTML=drawing.error?'<strong>Solo como imagen.</strong> '+esc(drawing.error):
-      drawing.hasWalls && !Number(String(data.area).replace(",","."))?'Ingresa la superficie para levantar los muros.':''
-    main.querySelector('.note').textContent=drawing.hasWalls?(mode==='floors'?'El plano se aplica a las unidades de igual superficie. ':'')+disclosure:
-      thumbnail?'El 3D usará Olivo 604 como referencia.':'Sin plano se mostrará Olivo 604 como referencia.'
+    status.innerHTML=active.drawing.error?'<strong>Solo como imagen.</strong> '+esc(active.drawing.error):
+      active.drawing.hasWalls && !Number(String(data.area).replace(",","."))?'Ingresa la superficie para levantar los muros.':''
+    main.querySelector('.note').textContent=active.drawing.origin==='floor' && !active.drawing.hasWalls?
+      'Sube la planta del piso y encierra un departamento con el recuadro.'+
+        (mode==='floors'?' Para otra distribución, agrega una tipología y reutiliza la misma lámina.':''):
+      active.drawing.hasWalls?disclosure:
+      active.thumbnail?'El 3D usará Olivo 604 como referencia.':'Sin plano se mostrará Olivo 604 como referencia.'
   }
   // Retirar el ejemplo recupera los datos previos y conserva cambios posteriores.
   function revertSample() {
-    if(!sample)return
-    for(const keys of [['project'],['district'],['unit','floor'],['area'],['bedrooms','bathrooms','layout']]){
-      if(keys.every(key=>String(data[key]??'')===String(sample.applied[key]??'')))
-        for(const key of keys)data[key]=sample.previous[key]
+    if(!active.sample)return
+    // El nombre, la ubicación y el número ya se confirmaron en pasos previos.
+    const restore=mode==='floors' || active.sample.previous.area
+    if(restore)for(const keys of [['area'],['bedrooms','bathrooms','layout']]){
+      if(keys.every(key=>String(data[key]??'')===String(active.sample.applied[key]??'')))
+        for(const key of keys)data[key]=active.sample.previous[key]
     }
-    sample=null
+    active.sample=null
   }
-  async function attach(blob,isSample=false) {
+  async function attach(blob,isSample=false,original=blob) {
     const image=await preparePlan(blob)
-    const pixels=await raster(image)
+    // Leer el original para no alterar la tinta de un tabique fino.
+    const pixels=await raster(blob)
     if(!isSample)revertSample()
-    drawing.read(pixels,isSample?65:data.area)
-    thumbnail=image
-    file=blob
+    active.drawing.read(pixels,isSample?65:data.area)
+    active.thumbnail=image
+    active.file=original
   }
   async function example() {
-    if(current || extend || mode==='csv' || file || saving)return
+    if(current || extend || active.file || saving)return
     saving=true
     const form=main.querySelector('#entry')
     form.querySelector('#next').disabled=true
@@ -731,53 +921,138 @@ async function editor(main,all,role,current,extend) {
       const response=await fetch('/atelier/plano-ejemplo.png')
       if(!response.ok)throw new Error('No se pudo abrir la planta de ejemplo.')
       await attach(await response.blob(),true)
-      const staged={...data,project:data.project||'Arrayán',district:data.district||'Ñuñoa',area:65,bedrooms:2,bathrooms:1,layout:''}
+      const staged={...data,district:data.district?.trim()||'Ñuñoa',area:65,bedrooms:2,bathrooms:1,layout:mode==='floors'?data.layout || 'Tipo A':''}
+      if(!staged.project?.trim()) {
+        const names=new Set(all.units.filter(u=>clean(u.district)===clean(staged.district)).map(u=>clean(u.project)))
+        staged.project='Arrayán'
+        for(let i=2;names.has(clean(staged.project));i++)staged.project='Arrayán '+i
+      }
       let floor=8
       while(all.units.some(u=>u.project===staged.project && u.unit===floor+'03'))floor++
       if(mode==='single' && !staged.unit) Object.assign(staged,{unit:floor+'03',floor})
-      sample={previous:data,applied:staged}
+      const previous=data
       data=staged
-      render()
+      active.sample={previous,applied:staged,drawing:drawingValues()}
+      active.values=dimensions(data)
+      move(step==='project' && !params.has('ejemplo')?'structure':'plans')
       if(matchMedia('(max-width:830px)').matches)main.querySelector('.visual').scrollIntoView({block:'center'})
     } catch(e){showError(form,e)}
     finally {saving=false;form.querySelector('#next').disabled=false}
   }
-  function progress(step) {
-    return `<p class="kicker entry-progress">${bulk?'Por proyecto':'Unidad individual'}
-      <span>Paso ${step} de 2 · ${step===1?'Datos':'Revisión'}</span></p>`
+  function progress(scene) {
+    const steps=['project','structure','plans',...(multiple()?['assign']:[]),'review']
+    const index=steps.indexOf(scene)+1
+    return `<div class="step-marker"><p class="kicker entry-progress">${title}
+      <span>Paso ${index} de ${steps.length}</span></p>
+      <div aria-hidden="true">${steps.map((_,i)=>`<i class="${i<index?'done':''}"></i>`).join('')}</div></div>`
+  }
+  function move(scene) {
+    step=scene
+    render()
+    focusTitle()
+  }
+  function focusTitle() {
+    const heading=main.querySelector('h1')
+    heading.tabIndex=-1
+    heading.focus({preventScroll:true})
+    window.scrollTo(0,0)
+  }
+  function identity() {
+    return `<div class="grid">${field('project','Nombre del proyecto',data.project,'Ej. Los Aromos','required maxlength="70"'+(extend?' readonly':''),'building')}
+      ${field('district','Comuna',data.district,'Ej. Ñuñoa','required '+(current||extend?'readonly':''),'pin')}</div>`
+  }
+  function content() {
+    const floors=mode==='floors'
+    if(current)return [title,'',identity()+'<div id="details">'+single(data,true)+planControl(current.id)+'</div>','Guardar cambios']
+    if(step==='project'){
+      const choice=(key,name,graphic,detail)=>`<button type="button" data-action="mode:${key}" aria-pressed="${mode===key}">
+        ${glyph(graphic)}<span><strong>${name}</strong><small>${detail}</small></span>${icon('check')}</button>`
+      return [extend?'¿Qué quieres agregar?':'¿Qué quieres cargar?',extend?esc(extend.project)+' · '+esc(extend.district):'Elige cómo empezar y ubica tu proyecto.',
+        `<div class="mode-options" role="group" aria-label="Forma de ingreso">
+          ${choice('single','Una unidad','home','Un departamento con su plano')}
+          ${choice('floors','Por pisos','building','Varias unidades y tipologías')}
+        </div>${extend?'':identity()}`,'Continuar']
+    }
+    if(step==='structure'){
+      if(!floors)return ['¿Cómo es el departamento?',esc(data.project)+' · '+esc(data.district),single(data,true),'Continuar al plano']
+      return ['¿Qué pisos vas a cargar?', 'Elige un tramo de pisos con la misma cantidad de departamentos. Puedes agregar otros tramos después.',
+        `<div class="grid three">${number('first','Primer piso',data.first,1,200)}${number('last','Último piso',data.last,1,200)}${number('count','Unidades por piso',data.count,1,99)}</div>
+        <p data-total aria-live="polite"></p>${extend?'':'<div data-cover></div>'}`,'Definir tipologías']
+    }
+    if(step==='assign')return ['¿Dónde va cada tipología?', 'Elige una tipología y aplícala a un piso, una terminación o un departamento. El resto conserva la primera.',
+      '<div class="type-palette" role="group" aria-label="Tipología para asignar"></div>','Revisar unidades']
+    if(!floors)return ['¿Tienes el plano?',`Unidad ${esc(data.unit)} · Piso ${esc(data.floor)} · ${formatArea(Number(String(data.area).replace(',','.')))} · ${roomCount(data)}`,planControl(),'Revisar unidad']
+    const sheets=types.flatMap((type,i)=>type!==active && type.thumbnail && type.drawing.origin==='floor'?[i]:[])
+    const reuse=sheets.length?`<label class="reuse-plan">${icon('plan')}Reutilizar planta de piso
+      <select aria-label="Reutilizar planta de piso"><option value="">Elegir lámina</option>${sheets.map(i=>
+        `<option value="${i}">${esc(types[i].values.layout)}</option>`).join('')}</select></label>`:''
+    return ['¿Qué tipologías hay?',multiple()?'Cada tipología tiene su propio plano. En el siguiente paso podrás asignarlas.':'Usa un plano para todas las unidades o agrega otra tipología si cambia la distribución.',
+      `<div class="type-tabs" role="group" aria-label="Tipologías">
+        ${types.map((type,i)=>`<button type="button" data-action="type:${i}" aria-pressed="${active===type}">${esc(type.values.layout)}</button>`).join('')}
+        ${button('add-type','Agregar tipología','plus')}
+        ${multiple()?button('remove-type','Quitar','close'):''}
+      </div>
+      <div class="grid type-fields">
+        ${field('layout','Nombre de la tipología',data.layout,'Ej. Tipo A','required maxlength="36"')}
+        ${field('area','Superficie útil',String(data.area ?? '').replace('.',','),'Ej. 42,6','required inputmode="decimal" maxlength="9"','', 'm²')}
+        ${number('bedrooms','Dormitorios',data.bedrooms,0,30)}
+        ${number('bathrooms','Baños',data.bathrooms,1,30)}
+      </div>${planControl()}${reuse}`,multiple()?'Asignar tipologías':'Revisar unidades']
   }
   function render() {
-    drawing.unmount()
-    main.innerHTML=`<section class="workspace" data-mode="${mode}"><div class="panel">
+    active.drawing.unmount()
+    const [question,hint,fields,next]=content()
+    const plans=step==='plans' || current
+    main.innerHTML=`<section class="workspace" data-mode="${mode}" data-step="${step}"><div class="panel">
       <div class="heading">
-        ${current?`<a class="back" href="${returnPath(current,!!extend)}">${icon('arrow')}Volver al proyecto</a>`:progress(1)}
-        <h1>${title}</h1>
+        ${current?'':progress(step)}
+        <h1>${question}</h1>
+        ${hint?`<p class="step-hint">${hint}</p>`:''}
       </div>
       <form id="entry" autocomplete="off">
-        <div class="grid">${field('project',role==='inmobiliaria'?'Nombre del proyecto':'Edificio (opcional)',data.project,'Ej. Los Aromos',(role==='inmobiliaria'?'required ':'')+'maxlength="70"'+(extend?' readonly':''),'building')}
-        ${field('district','Comuna',data.district,'Ej. Ñuñoa','required '+(current||extend?'readonly':''),'pin')}</div>
-        ${bulk?`<div class="segments" role="group" aria-label="Forma de ingreso">${Object.entries(modeLabels).map(([key,label])=>`<button type="button" data-action="mode:${key}" aria-pressed="${key===mode}">${glyph(modeIcons[key])}${label}</button>`).join('')}</div>`:''}
-        <div id="details">${entry(mode,data,csvTitle)}</div>
-        ${solarButton(site,mode!=='single')}
+        ${fields}
+        ${plans?solarButton(site,mode!=='single'):''}
         ${errorBox}
-        <div class="bottom"><button class="primary" id="next" type="submit"><span>Revisar unidad</span>${icon('arrow')}</button>
-        ${current?link(current):`<a href="${returnPath(extend,!!extend)}">Cancelar</a>`}</div>
-      </form><p class="note">${mode==='csv'?'Puedes adjuntar un plano por unidad después de importar.':note}</p>
+        <div class="bottom"><button class="primary" id="next" type="submit"><span>${next}</span>${icon('arrow')}</button>
+        ${current?link(current):step==='project'?`<a href="${cancelPath}">Cancelar</a>`:button('previous','Atrás','arrow','previous')}</div>
+        ${step==='project' && !extend && !active.file?button('example','Usar ejemplo de 65 m²','plan','start-example'):''}
+      </form>${plans?'<p class="note"></p>':''}
     </div><aside class="visual"></aside></section>`
     const form=main.querySelector('#entry')
+    if(form.querySelector('[data-cover]'))cover.mount(form.querySelector('[data-cover]'))
+    if(step==='assign')assignTypes(form,main.querySelector('.visual'),generate(data),types,assignments)
+    const reuse=form.querySelector('.reuse-plan select')
+    if(reuse)reuse.onchange=async()=>{
+      if(saving || reuse.value==='')return
+      const source=types[Number(reuse.value)]
+      saving=true
+      try {
+        const pixels=await raster(source.thumbnail)
+        active.drawing.setOrigin('floor')
+        active.drawing.read(pixels,data.area)
+        active.thumbnail=source.thumbnail
+        active.file=source.file
+        draw()
+      } catch(error) {showError(form,error)}
+      finally {saving=false;reuse.value=''}
+    }
     const unit=form.elements.unit
-    form.querySelector('[data-site]').onclick=async()=>{
+    if(plans)form.querySelector('[data-site]').onclick=async()=>{
       if(saving)return
       draw()
       const district=validDistrict.get(clean(data.district))
       if(!district) {
-        form.elements.district.focus()
+        form.elements.district?.focus()
         return showError(form,new Error('Primero selecciona la comuna del departamento.'))
       }
       let geometry
-      try {geometry=mode==='csv'?null:drawing.getPlan(data.area || 50)}
+      try {geometry=active.drawing.getPlan(data.area || 50)}
       catch(error) {return showError(form,error)}
-      const solar=await editSolarSite({district,solar:site,geometry,multi:mode!=='single',canRemove:preview.some(u=>u.solar)})
+      const sameDistrict=!siteDistrict || siteDistrict===district
+      const solar=await editSolarSite({district,solar:sameDistrict?site:null,geometry,
+        point:sameDistrict?commonPoint(preview) || buildingPoint:null,
+        total:mode==='floors'?reconcile(proposed()).length:1,
+        image:active.thumbnail,mirror:active.drawing.getMeta()?.mirror,canRemove:!!site || preview.some(u=>u.solar)})
       if(solar===undefined)return
       site=solar
       siteDistrict=district
@@ -785,9 +1060,6 @@ async function editor(main,all,role,current,extend) {
       form.querySelector('.error').hidden=true
       render()
       main.querySelector('[data-site]').focus({preventScroll:true})
-    }
-    if(mode==='csv')form.querySelector('#next').onclick=()=>{
-      if(!csvRows.length)form.elements.csv.click()
     }
     if(current)originalFields??=JSON.stringify(getValues(form))
     if (unit && !current) {
@@ -807,8 +1079,8 @@ async function editor(main,all,role,current,extend) {
       form.querySelector('.error').hidden=true
       draw()
     })
-    for(const area of form.querySelectorAll('.plan-tools,.drop')){
-      if(area.matches('.plan-tools'))area.onclick=e=>{
+    for(const area of form.querySelectorAll('.plan-tools')){
+      area.onclick=e=>{
         if(e.target===area)area.querySelector('input[type=file]').click()
       }
       area.ondragover=e=>{e.preventDefault();area.classList.add('over')}
@@ -824,7 +1096,7 @@ async function editor(main,all,role,current,extend) {
     }
     form.addEventListener('change',async event=>{
       const input=event.target
-      if (input.type!=='file') return
+      if (input.name!=='drawing') return
       const chosen=input.files[0]
       if (!chosen || saving) return
       saving=true
@@ -832,27 +1104,16 @@ async function editor(main,all,role,current,extend) {
       form.querySelector('.error').hidden=true
       next.disabled=true
       try {
-        if (input.name==='csv') {
-          csvRows=[];csvTitle=''
-          previousRows=undefined
-          if (chosen.size>1_000_000) throw new Error('Carga un CSV de hasta 1 MB.')
-          const text=await chosen.text()
-          if (text.includes('\ufffd')) throw new Error('Guarda el archivo en formato UTF-8.')
-          csvRows=readCSV(text)
-          csvTitle=chosen.name+' · '+unitCount(csvRows.length)
-        } else {
-          const replacing=!!sample
-          await attach(chosen)
+        const replacing=!!active.sample
+        const source=chosen.type==='application/pdf' || /\.pdf$/i.test(chosen.name)?await choosePdf(chosen):chosen
+        if(source) {
+          await attach(source,false,chosen)
           if(replacing)render()
         }
       } catch (error) { showError(form,error) }
       finally {
         saving=false
         input.value=''
-        if (input.name==='csv') {
-          form.querySelector('.drop strong').textContent=csvTitle || 'Seleccionar o arrastrar un CSV'
-          form.querySelector('[data-action=remove-csv]').hidden=!csvTitle
-        }
         next.disabled=false
         if (form.isConnected) draw()
       }
@@ -865,18 +1126,57 @@ async function editor(main,all,role,current,extend) {
       saving=true; next.disabled=true
       try {
         draw()
+        if(cover.busy)throw new Error('Espera a que termine de cargar la foto.')
+        if(step==='project'){
+          data.district=validDistrict.get(clean(data.district))
+          if(!data.district)throw new Error('Selecciona una comuna.')
+          return move('structure')
+        }
+        if(step==='structure'){
+          proposed()
+          return move('plans')
+        }
+        if(step==='plans' && mode==='floors'){
+          for(const type of types) {
+            const {layout,area}=type.values
+            if(!layout?.trim() || !/^\d+([.,]\d{1,2})?$/.test(area) || !(Number(String(area).replace(',','.'))>=5 && Number(String(area).replace(',','.'))<=9999) || type.drawing.staged){
+              selectType(type)
+              render()
+              return showError(main,new Error('Completa la tipología y el recorte de su plano antes de continuar.'))
+            }
+          }
+          if(new Set(types.map(type=>clean(type.values.layout))).size!==types.length)
+            throw new Error('Cada tipología necesita un nombre distinto.')
+          if(multiple())return move('assign')
+        }
+        if (active.drawing.staged) throw new Error('Traza la unidad con el recuadro antes de continuar.')
         if (current) {
           const change={type:'update',id:current.id,project:data.project.trim() || 'Departamento',...proposed()[0]}
           if(site!==current.solar)change.solar=site
-          if(file!==undefined || drawing.dirty || current.geometry && Number(String(data.area).replace(',','.'))!==current.area)
-            change.geometry=drawing.getPlan(data.area)
-          const {units:[updated]}=await api(change)
+          if(active.file!==undefined || active.drawing.dirty || current.geometry && Number(String(data.area).replace(',','.'))!==current.area)
+            {change.geometry=active.drawing.getPlan(data.area);if(change.geometry)change.plan=active.drawing.getMeta()}
+          const files=new FormData()
+          let image=active.thumbnail
+          if(active.file===null)files.set('remove','plan')
+          else if(active.file || active.drawing.origin==='floor' && image){
+            image=await active.drawing.unitImage(image)
+            files.set('groups','[[0]]')
+            files.set('plan0',image)
+            files.set('plan0-original',active.file || 'keep')
+          }
+          const {units:[updated]}=await api(change,files)
           current=updated
           site=updated.solar
           data={...data,...updated}
-          await persistPlan(updated)
-          if(event.submitter?.matches('.save-open'))return location.assign(href(updated))
-          drawing.read(thumbnail?await raster(thumbnail):null,updated.area,updated.geometry)
+          active.thumbnail=image
+          active.file=undefined
+          attached=!!image
+          if(event.submitter?.matches('.save-open')){
+            stopWatching()
+            return location.assign(href(updated,'ficha'))
+          }
+          active.drawing.read(active.thumbnail?await raster(active.thumbnail):null,updated.area,updated.geometry,updated.plan)
+          originalDrawing=drawingValues()
           originalFields=undefined
           render()
           notice('Cambios guardados')
@@ -885,16 +1185,16 @@ async function editor(main,all,role,current,extend) {
           if(siteDistrict && district!==siteDistrict && (site || preview.some(row=>row.solar)))
             throw new Error('Cambiaste la comuna. Actualiza o quita la orientación solar.')
           const raw=proposed()
-          const snapshot=JSON.stringify(raw)
-          // Volver para corregir el nombre o la comuna mantiene las ediciones por fila.
-          const rows=previousRows===snapshot?preview:raw.map(row=>({...row,solar:site}))
-          preview=(await api(payload('preview',rows))).units
-          previousRows=snapshot
+          const used=unique(raw,'model')
+          const unused=types.findIndex((_,i)=>!used.has(i))
+          if(multiple() && unused>=0)throw new Error('Asigna '+types[unused].values.layout+' a una unidad o vuelve atrás para quitarla.')
+          preview=await validate(reconcile(raw))
+          if(!previousRows)originalRows=reviewValues()
+          previousRows=new Map(raw.map(row=>[row.unit,{
+            type:types[row.model ?? 0],floor:row.floor,values:JSON.stringify(dimensions(row))
+          }]))
           review()
-          const title=main.querySelector('h1')
-          title.tabIndex=-1
-          title.focus({preventScroll:true})
-          window.scrollTo(0,0)
+          focusTitle()
         }
       } catch (error) {showError(form,error)}
       finally {saving=false;next.disabled=false}
@@ -902,14 +1202,8 @@ async function editor(main,all,role,current,extend) {
     draw()
     planActions()
   }
-  async function persistPlan(unit) {
-    if (mode==='csv' || file===undefined) return
-    await savePlan(unit.id,file)
-    attached=!!file
-    file=undefined
-  }
   function review() {
-    drawing.unmount()
+    active.drawing.unmount()
     const prior=main.querySelector('.review')
     const previousScroll=prior?.querySelector('.unit-results')?.scrollTop || 0
     const removed=prior?.removed
@@ -918,10 +1212,10 @@ async function editor(main,all,role,current,extend) {
     const area=preview.reduce((total,u)=>total+u.area,0)
     const layouts=Map.groupBy(preview,u=>u.layout)
     const saveLabel=singleUnit?unit.geometry?'Guardar y abrir en 3D':'Guardar unidad':'Guardar '+unitCount(preview.length)
-    const view=mode!=='csv' && thumbnail?button('plan','Ver plano adjunto','plan'):''
-    const extra=unit.geometry?
-      (singleUnit?'Verifica las medidas y conexiones antes de comprar.':'El plano se aplica a todo el grupo.') :
-      (singleUnit?view?'El adjunto se guardará como imagen, sin trazado 3D.':'':note)
+    const view=types[unit.model].thumbnail && !multiple()?button('plan','Ver plano adjunto','plan'):''
+    const traced=preview.filter(u=>u.geometry).length
+    const extra=singleUnit?(unit.geometry?'Verifica las medidas y conexiones antes de comprar.':view?'Se guardará la imagen sin trazado 3D. '+note:note):
+      (traced?unitCount(traced)+' con plano 3D. ':'')+(traced<preview.length?note:'')
     const details=singleUnit?
       [['Piso',unit.floor],['Superficie útil',formatArea(unit.area)],['Dormitorios',unit.bedrooms || 'Estudio'],['Baños',unit.bathrooms]]:
       [['Pisos',unique(preview,'floor').size],['Unidades',preview.length.toLocaleString('es-CL')],['Superficie útil total',formatArea(area)]]
@@ -930,11 +1224,11 @@ async function editor(main,all,role,current,extend) {
       ${singleUnit?reviewPlan(unit):''}
       <div class="property-summary">
         ${button('back','Volver a los datos','arrow','back')}
-        ${progress(2)}
+        ${progress('review')}
         <h1>${esc(unit.project)}${singleUnit?' '+esc(unit.unit):''}</h1>
         <p class="unit-location">${glyph('pin')}${esc(unit.district)}</p>
         <dl>${details.map(([name,value])=>`<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>
-        ${singleUnit?solarButton(unit.solar):''}
+        ${solarButton(unit.solar,!singleUnit,singleUnit?null:preview)}
         ${singleUnit?`<div class="row">${button('edit:0','Editar unidad','edit')}${view}</div>`:`
           <details class="layout-counts"${layouts.size<5?' open':''}>
             <summary>${count(layouts.size,'tipología')}${icon('chevron')}</summary>
@@ -948,12 +1242,18 @@ async function editor(main,all,role,current,extend) {
       ${singleUnit?'':'<div class="review-list"></div>'}
     </section>`
     const stage=main.querySelector('.review')
-    if(singleUnit)stage.querySelector('[data-site]').onclick=async()=>{
+    stage.querySelector('[data-site]').onclick=async()=>{
       if(saving)return
-      const solar=await editSolarSite({unit})
-      if(solar===undefined)return
-      unit.solar=solar
-      site=solar
+      const imageFor=row=>types[row.model].thumbnail
+      const change=singleUnit
+        ?await editSolarSite({unit,image:imageFor(unit),point:buildingPoint})
+        :await editSolarSite({rows:preview,district:unit.district,point:buildingPoint,imageFor})
+      if(change===undefined)return
+      if(singleUnit)unit.solar=site=change
+      else {
+        for(const row of change.rows)row.solar=change.solar
+        if(change.rows.length===preview.length)site=change.solar
+      }
       siteDistrict=unit.district
       review()
       main.querySelector('[data-site]').focus({preventScroll:true})
@@ -1005,11 +1305,25 @@ async function editor(main,all,role,current,extend) {
       ${errorBox}<button class="primary" type="submit">Actualizar unidad</button></form>`
     document.body.append(dialog)
     const form=dialog.querySelector('form')
+    if(multiple()){
+      const layout=form.elements.layout
+      layout.outerHTML=`<select id="unit-layout" name="layout" aria-label="Tipología de la unidad">${types.map((type,i)=>
+        `<option ${i===preview[index].model?'selected':''}>${esc(type.values.layout)}</option>`).join('')}</select>`
+      form.elements.layout.onchange=()=>{
+        const type=types[form.elements.layout.selectedIndex]
+        for(const name of ['area','bedrooms','bathrooms'])form.elements[name].value=type.values[name]
+        form.elements.area.dispatchEvent(new Event('input',{bubbles:true}))
+      }
+    }
     bindFields(form,all.districts)
     bindLayout(form)
     form.querySelector('[aria-label="Cerrar"]').onclick=()=>dialog.close()
     form.querySelector('[data-site]').onclick=async()=>{
-      const value=await editSolarSite({district:preview[index].district,solar,geometry:preview[index].geometry})
+      const model=multiple()?form.elements.layout.selectedIndex:preview[index].model
+      const type=types[model]
+      const value=await editSolarSite({district:preview[index].district,solar,point:commonPoint(preview) || buildingPoint,
+        geometry:model===preview[index].model?preview[index].geometry:type.drawing.getPlan(type.values.area),
+        image:type.thumbnail,mirror:type.drawing.getMeta()?.mirror})
       if(value===undefined)return
       solar=value
       form.querySelector('[data-site] small').textContent=solar?'N a '+solar.north+'°':'Opcional'
@@ -1021,16 +1335,18 @@ async function editor(main,all,role,current,extend) {
     form.onsubmit=async event=>{
       event.preventDefault()
       const changed=getValues(form)
+      const model=multiple()?form.elements.layout.selectedIndex:preview[index].model
       const rows=preview.map(u=>column(u)?{
-        ...u,...(changed.repeat?dimensions(changed):{}),...(changed.repeatSolar && solar?{solar}:{})
+        ...u,...(changed.repeat?{...dimensions(changed),model}:{}),...(changed.repeatSolar && solar?{solar}:{})
       }:u)
-      rows[index]={...changed,solar}
+      rows[index]={...changed,model,solar,sourceUnit:preview[index].sourceUnit}
       const submit=form.querySelector('[type="submit"]')
       submit.disabled=true
       try {
-        const validated=await api(payload('preview',rows))
+        const validated=await validate(rows)
         if (!dialog.open) return
-        preview=validated.units
+        preview=validated
+        if(multiple())for(const row of preview)assignments.set(row.sourceUnit,row.model)
         if(solar)siteDistrict=preview[index].district
         if(preview.length===1)site=solar
         dialog.close()
@@ -1047,69 +1363,113 @@ async function editor(main,all,role,current,extend) {
     controls.forEach(control=>control.disabled=true)
     let units
     try {
-      ;({units}=await api(payload('create')))
+      // Una sola confirmación guarda las fichas con sus adjuntos. Si falla,
+      // el borrador sigue abierto para reintentar sin duplicar unidades.
+      const files=new FormData(),groups=[]
+      for(const [model,indices] of Map.groupBy(preview.keys(),i=>preview[i].model)){
+        const {thumbnail,drawing,file}=types[model]
+        if(!thumbnail)continue
+        const key='plan'+groups.length
+        files.set(key,await drawing.unitImage(thumbnail))
+        files.set(key+'-original',file)
+        groups.push(indices)
+      }
+      if(groups.length)files.set('groups',JSON.stringify(groups))
+      if(mode==='floors' && preview.length>1)cover.append(files)
+      ;({units}=await api(payload('create'),files))
     } catch (error) {
       showError(main,error)
+      saving=false
       controls.forEach(control=>control.disabled=false)
       return
-    } finally {saving=false}
-    let problem=''
-    try {
-      if(mode!=='csv' && thumbnail && units.length>1) {
-        const {saveImage}=await import('./unit-plan.js')
-        await saveImage(units.map(u=>u.id),thumbnail)
-      } else await persistPlan(units[0])
     }
-    catch {problem='Unidad guardada. El plano no pudo guardarse. Puedes adjuntarlo en la ficha.'}
-    if(!problem && units.length===1 && units[0].geometry) {
-      location.replace(href(units[0]))
+    saving=false
+    stopWatching()
+    if(units.length===1 && units[0].geometry) {
+      const existing=all.units.some(u=>groupKey(u)===groupKey(units[0]))
+      location.replace(href(units[0],existing?'proyectos':'lista'))
       return
     }
     const saved=[...all.units,...units]
     main.onclick=null
-    document.removeEventListener('click',checkExit)
-    history.replaceState(null,'',returnPath(units[0],bulk))
+    // Los pisos se «construyen» antes de mostrar la lista. Es solo presentación.
+    if(mode==='floors' && units.length>1) {
+      saving=true
+      try {await construction(main,units)}
+      catch {/* sin animación, la lista sigue su curso */}
+      finally {saving=false}
+    }
+    history.replaceState(null,'',returnPath(units[0],true))
     portfolio(main,saved,units)
     window.scrollTo(0,0)
     main.querySelector('.saved-units a,.property-summary .open')?.focus({preventScroll:true})
-    if(problem || !bulk)notice(problem || 'Unidad guardada')
   }
   main.onclick=async event=>{
     const target=event.target.closest('[data-action]')
     if (!target || saving) return
     const [action,index]=target.dataset.action.split(':')
-    if (action==='mode' && mode!==index) {
-      draw()
-      mode=index
+    if(cover.busy)return notice('Espera a que termine de cargar la foto.')
+    if(action==='previous'){
+      capture(main.querySelector('#entry'))
+      return move(({structure:'project',plans:'structure',assign:'plans'})[step])
+    }
+    if(action==='type' || action==='add-type' || action==='remove-type'){
+      capture(main.querySelector('#entry'))
+      if(action==='add-type'){
+        if(types.length>=generate(data).length)return notice('Ya tienes una tipología por unidad.')
+        let i=0,name
+        do {name='Tipo '+(i<26?String.fromCharCode(65+i):String(i+1));i++}
+        while(types.some(type=>type.values.layout===name))
+        types.push(newType({layout:name,bedrooms:1,bathrooms:1}))
+        selectType(types.at(-1))
+      }else if(action==='remove-type'){
+        if(!multiple())return
+        if((active.file || data.area) && !window.confirm('¿Quitar esta tipología y su plano? Sus unidades pasarán a la primera tipología disponible.'))return
+        const removed=types.indexOf(active)
+        types.splice(removed,1)
+        for(const [unit,model] of assignments)
+          assignments.set(unit,model===removed?0:model>removed?model-1:model)
+        selectType(types[0])
+      }else selectType(types[Number(index)])
       render()
-      main.querySelector('.segments [aria-pressed=true]').focus({preventScroll:true})
+      main.querySelector(action==='add-type'?'[name=layout]':'.type-tabs [aria-pressed=true]').focus({preventScroll:true})
+      return
+    }
+    if (action==='mode' && mode!==index) {
+      capture(main.querySelector('#entry'))
+      previousRows=originalRows=undefined
+      preview=[]
+      mode=index
+      types=drafts[mode]
+      selectType(types[0])
+      render()
+      main.querySelector('.mode-options [aria-pressed=true]').focus({preventScroll:true})
     }
     if (action==='plan') {
-      if (thumbnail) viewPlan(thumbnail)
-      else if (!await openPlan(current.id)) notice('No se encontró el plano en este navegador.')
+      if (active.thumbnail) viewPlan(active.thumbnail)
+      else if (!await openPlan(current.id)) notice('No se encontró el plano en el proyecto.')
     }
     if (action==='example') await example()
-    if (action==='remove-csv') {
-      csvRows=[]
-      csvTitle=''
-      previousRows=undefined
-      render()
-      main.querySelector('[name=csv]').focus()
+    if (action==='origin') {
+      active.drawing.setOrigin(index)
+      draw()
+    }
+    if (action==='replicate' && current?.geometry) {
+      replicateDialog(current,all.units,async updated=>{
+        all.units=(await api()).units
+        notice('Plano replicado en '+unitCount(updated.length))
+        planActions()
+      })
     }
     if (action==='remove-plan') {
-      file=null
-      thumbnail=undefined
-      drawing.reset()
-      if(sample){revertSample();render()}
+      active.file=null
+      active.thumbnail=undefined
+      active.drawing.reset()
+      if(active.sample){revertSample();render()}
       else draw()
       main.querySelector('[name=drawing]')?.focus({preventScroll:true})
     }
-    if (action==='back') {
-      render()
-      main.querySelector('h1').setAttribute('tabindex','-1')
-      main.querySelector('h1').focus({preventScroll:true})
-      window.scrollTo(0,0)
-    }
+    if (action==='back')move(multiple()?'assign':'plans')
     if (action==='edit') editRow(Number(index))
     if (action==='omit' && preview.length>1) {preview.splice(Number(index),1);review()}
     if (action==='save') await save()
@@ -1119,20 +1479,21 @@ async function editor(main,all,role,current,extend) {
 }
 
 async function start() {
-  const header=document.querySelector('.site-header')
-  header.insertAdjacentHTML('beforebegin','<div class="site-scene" aria-hidden="true">'+libraryCover().image+'</div>')
   const main=document.querySelector('main')
   const params=new URLSearchParams(location.search)
   // Los enlaces antiguos conducen a la tarea original sin separar el inventario.
-  if(params.has('perfil') || params.has('rol')){
-    const entry=entries.find(item=>item.role===params.get('rol'))
+  const legacy=params.get('nuevo')==='departamento'
+  if(params.has('perfil') || params.has('rol') || legacy){
+    const entry=['inmobiliaria','inversionista'].includes(params.get('rol')) && entries[0]
     if(entry && !['nuevo','unidad','ampliar','proyecto'].some(key=>params.has(key)))params.set('nuevo',entry.name)
+    if(legacy)params.set('nuevo',entries[0].name)
     params.delete('perfil')
     params.delete('rol')
     history.replaceState(null,'',location.pathname+(params.size?'?'+params:'')+location.hash)
   }
   try {
     const all=await api()
+    if(await recoverImages(all,groupKey))notice('No se pudieron recuperar todos los adjuntos anteriores. Vuelve a abrir Mis proyectos para reintentar.')
     const current=all.units.find(u=>u.id===params.get('unidad'))
     const extend=all.units.find(u=>u.id===params.get('ampliar') && u.role==='inmobiliaria')
     const role=current?.role || extend?.role || entries.find(item=>item.name===params.get('nuevo'))?.role
@@ -1148,4 +1509,9 @@ async function start() {
     main.innerHTML=`<section class="empty"><div><h2>No pudimos abrir tus unidades.</h2><p>${esc(error.message)}</p><a href="">Reintentar ${icon('arrow')}</a></div></section>`
   } finally {main.removeAttribute('aria-busy')}
 }
-if (typeof document!=='undefined') start()
+if (typeof document!=='undefined') {
+  start()
+  window.addEventListener('pageshow',event=>{
+    if(event.persisted && document.querySelector('.unit-library'))start()
+  })
+}

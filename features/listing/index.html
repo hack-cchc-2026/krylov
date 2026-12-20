@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="es-CL">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ficha de producto por enlace · HABITA</title>
+<style>
+  body{font:15px/1.45 system-ui,sans-serif;color:#24302a;max-width:980px;margin:32px auto;padding:0 16px}
+  h1{font-size:20px;margin:0 0 14px}
+  form{display:flex;gap:8px}
+  input{flex:1;padding:10px;border:1px solid #c9cfc6;border-radius:8px;font:inherit}
+  button{padding:10px 16px;border:0;border-radius:8px;background:#204736;color:white;font:inherit;cursor:pointer}
+  button:disabled{opacity:.6;cursor:wait}
+  small,.muted{color:#5b675f}
+  #status{margin:14px 0;min-height:1.4em}
+  .error{color:#9a3a22}
+  table{border-collapse:collapse;margin:8px 0 18px}
+  th,td{text-align:left;padding:6px 12px 6px 0;border-bottom:1px solid #e3e6df;vertical-align:top}
+  td.value{font-weight:600;white-space:nowrap}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+  figure{margin:0;background:#f6f5f0;border-radius:10px;overflow:hidden}
+  figure img{display:block;width:100%;aspect-ratio:1;object-fit:contain;background:white}
+  figcaption{padding:6px 8px;font-size:12px}
+  details{margin-top:18px}
+  summary{cursor:pointer;font-weight:600}
+  ul.notes{padding-left:18px;color:#7a4b16}
+  .model{display:grid;grid-template-columns:minmax(220px,360px) 1fr;gap:20px;align-items:start;margin-bottom:22px}
+  .model>img{width:100%;aspect-ratio:1;object-fit:contain;background:white;border:3px solid #204736;border-radius:12px}
+  .score{margin:0 0 4px;font-size:15px}
+  .score b{font-size:28px;color:#204736}
+  .criteria{margin:10px 0 14px}
+  .criteria td{padding:4px 12px 4px 0}
+  .bar{display:inline-block;width:120px;height:8px;border-radius:4px;background:#e3e6df;vertical-align:middle;overflow:hidden}
+  .bar i{display:block;height:100%;background:#204736}
+  h4{margin:0 0 6px;font-size:14px}
+  .ranking{margin:0;padding-left:20px;font-size:13px}
+  .ranking li{margin:3px 0}
+  .ranking img{width:40px;height:40px;object-fit:contain;background:white;border:1px solid #e3e6df;border-radius:6px;vertical-align:middle;margin-right:8px}
+  .ranking .win{font-weight:700}
+  @media(max-width:700px){.model{grid-template-columns:1fr}}
+  .chosen{display:inline-block;margin-bottom:4px;padding:2px 8px;border-radius:99px;background:#204736;color:white;font-weight:600}
+</style>
+</head>
+<body>
+<h1>Ficha de producto por enlace</h1>
+<form id="form">
+  <input id="url" type="url" required placeholder="https://www.sodimac.cl/sodimac-cl/articulo/…" autocomplete="off">
+  <button id="read">Leer ficha</button>
+</form>
+<small>Sodimac, IKEA, Rosen y tiendas VTEX (Mimbral, Dimarsa, MK, Midea…). Mercado Libre requiere token de API.</small>
+<p id="status" role="status" aria-live="polite"></p>
+<section id="result" hidden>
+  <h2 id="title"></h2>
+  <p class="muted" id="meta"></p>
+  <ul class="notes" id="notes"></ul>
+  <h3>Medidas</h3>
+  <table><thead><tr><th>Cota</th><th>Valor</th><th>Origen</th><th>Evidencia en la ficha</th></tr></thead><tbody id="dims"></tbody></table>
+  <section id="modelBox" hidden>
+    <h3>Imagen para el modelo 3D</h3>
+    <div class="model">
+      <img id="modelImage" alt="Imagen elegida para generar el modelo 3D">
+      <div>
+        <p class="score"><b id="modelScore"></b> <small>puntaje de aislamiento, de 0 a 1</small></p>
+        <p class="muted" id="modelWhy"></p>
+        <table class="criteria"><tbody id="modelCriteria"></tbody></table>
+        <h4>Ranking de las fotos útiles</h4>
+        <ol class="ranking" id="modelRanking"></ol>
+      </div>
+    </div>
+  </section>
+  <h3>Fotos del producto <small id="method"></small></h3>
+  <div class="grid" id="useful"></div>
+  <details id="discardedBox"><summary id="discardedTitle"></summary><div class="grid" id="discarded"></div></details>
+</section>
+<script>
+// Los datos de la tienda se insertan como texto, nunca como HTML.
+const $ = id => document.getElementById(id)
+const el = (tag, props = {}, children = []) => {
+  const node = Object.assign(document.createElement(tag), props)
+  node.append(...children)
+  return node
+}
+const names = {width: 'Ancho', depth: 'Fondo', height: 'Alto'}
+const sources = {structured: 'Datos de la tienda', text: 'Descripción', llm: 'Modelo de lenguaje', diagram: 'Plano de la galería'}
+const certainty = {high: 'alta', medium: 'media', low: 'baja'}
+
+function figure(image, best) {
+  const chosen = best && image.url === best.url
+  const caption = el('figcaption', {}, [
+    chosen ? el('span', {className: 'chosen', textContent: 'Elegida automáticamente · aislamiento ' + best.score.toFixed(2)}) : '',
+    chosen ? el('br') : '', el('strong', {textContent: image.label}), el('br'),
+    image.reason + (image.score != null && !chosen ? ' · aislamiento ' + image.score.toFixed(2) : '')])
+  return el('figure', {title: image.url}, [image.image ? el('img', {src: image.image, alt: image.label, loading: 'lazy'}) : '', caption])
+}
+
+const criteria = [
+  ['W', 'Borde blanco', 0.30, v => v], ['U', 'Fondo uniforme', 0.20, v => v], ['D', 'Un solo objeto', 0.25, v => v],
+  ['T', 'Completo, sin tocar los bordes', 0.15, v => 1 - v], ['A', 'Tamaño en el encuadre', 0.10, v => v],
+]
+
+function renderModel(useful, best) {
+  const chosen = best && useful.find(image => image.url === best.url)
+  $('modelBox').hidden = !chosen
+  if (!chosen) return
+  $('modelImage').src = chosen.image || ''
+  $('modelScore').textContent = best.score.toFixed(3)
+  const tied = useful.filter(image => best.score - (image.score ?? 0) < 0.05)
+  const sameSize = tied.every(image => image.width * image.height === chosen.width * chosen.height)
+  $('modelWhy').textContent = (best.tie ? `Empate entre ${tied.length} fotos por menos de 0,05: ` +
+    (sameSize ? 'tienen la misma resolución, así que gana la de mayor puntaje. ' : 'gana la de mayor resolución original. ') : '') +
+    chosen.label + ' · ' + chosen.width + ' × ' + chosen.height + ' px · ' + chosen.url
+  $('modelCriteria').replaceChildren(...criteria.map(([key, name, weight, shown]) => {
+    const value = chosen.parts ? shown(chosen.parts[key]) : 0
+    const bar = el('span', {className: 'bar'}, [el('i', {style: 'width:' + Math.round(value * 100) + '%'})])
+    return el('tr', {}, [el('td', {textContent: name}), el('td', {}, [bar]),
+      el('td', {className: 'value', textContent: value.toFixed(2)}), el('td', {className: 'muted', textContent: 'peso ' + weight.toFixed(2)})])
+  }))
+  $('modelRanking').replaceChildren(...useful.map(image => el('li', {className: image.url === best.url ? 'win' : ''}, [
+    image.image ? el('img', {src: image.image, alt: ''}) : '',
+    (image.score ?? 0).toFixed(3) + ' · ' + image.label + (image.url === best.url ? ' · elegida' : '')])))
+}
+
+function render(data) {
+  $('title').textContent = data.title || 'Producto sin nombre'
+  $('meta').textContent = [data.store, data.reference && 'Ref. ' + data.reference, 'lectura: ' + data.adapter].filter(Boolean).join(' · ')
+  $('notes').replaceChildren(...data.notes.map(note => el('li', {textContent: note})))
+  $('dims').replaceChildren(...Object.entries(names).map(([axis, name]) => {
+    const d = data.dimensions[axis]
+    return el('tr', {}, [el('td', {textContent: name}), el('td', {className: 'value', textContent: d ? d.value + ' cm' : '—'}),
+      el('td', {textContent: d ? sources[d.source] + ' · certeza ' + certainty[d.confidence] : 'No encontrada'}),
+      el('td', {textContent: d ? d.evidence : ''})])
+  }))
+  const {useful, discarded, method, best} = data.images
+  renderModel(useful, best)
+  $('method').textContent = method === 'vision' ? '· clasificadas con modelo de visión' : '· clasificación aproximada, sin modelo de visión'
+  $('useful').replaceChildren(...(useful.length ? useful.map(image => figure(image, best)) : [el('p', {className: 'muted', textContent: 'No se encontraron fotos del producto.'})]))
+  $('discarded').replaceChildren(...discarded.map(image => figure(image)))
+  $('discardedTitle').textContent = 'Imágenes descartadas (' + discarded.length + ')'
+  $('discardedBox').hidden = !discarded.length
+  $('result').hidden = false
+}
+
+$('form').addEventListener('submit', async event => {
+  event.preventDefault()
+  $('read').disabled = true
+  $('result').hidden = true
+  $('status').className = ''
+  $('status').textContent = 'Leyendo la ficha y revisando las fotos…'
+  try {
+    const response = await fetch('/api/listing', {method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({url: $('url').value})})
+    const data = await response.json()
+    if (!response.ok) throw new Error(data.error || 'No se pudo leer la ficha.')
+    render(data)
+    $('status').textContent = ''
+  } catch (error) {
+    $('status').className = 'error'
+    $('status').textContent = error.message
+  } finally {
+    $('read').disabled = false
+  }
+})
+</script>
+</body>
+</html>

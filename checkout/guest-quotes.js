@@ -17,14 +17,15 @@ function candidates(state) {
     const item=extra?record:state.catalog.find(p=>p.supplier===supplier && p.sku===sku)
     if(!item || item.status==='excluded' || item.url!==record.url)continue
     const inProposal=lines.has(sku)
+    const qty=state.quote.lines.find(line=>line.kind===kind)?.qty ?? guestUnits(record)
     if(!inProposal && !extra && (!state.alternatives?.[kind] || state.settings.locks.includes(kind)))continue
     const canCompare=!extra && !inProposal && state.alternatives[kind].some(p=>p.sku===sku && p.feasible)
     if(inProposal && result.get(supplier)?.inProposal){
-      result.set(supplier+'|'+sku,{...item,qty:guestUnits(record),inProposal,canCompare})
+      result.set(supplier+'|'+sku,{...item,qty,inProposal,canCompare})
       continue
     }
     if(result.has(supplier) && !inProposal && !(canCompare && !result.get(supplier).canCompare && !result.get(supplier).inProposal))continue
-    result.set(supplier,{...item,seller:item.seller || supplier,qty:guestUnits(record),inProposal,canCompare})
+    result.set(supplier,{...item,seller:item.seller || supplier,qty,inProposal,canCompare})
   }
   const group=i=>i.inProposal?0:i.kind==='extra'?2:1
   return [...result.values()].sort((a,b)=>group(a)-group(b))
@@ -59,7 +60,7 @@ export async function quoteGuests(state,{items,place,query},{signal,progress=()=
       // El SKU, vendedor y cantidad son del catálogo. El conector relee
       // la oferta antes de decidir si corresponde enviar el domicilio.
       let address
-      try{if(!stop.aborted)address=await direct(item.supplier,[item],place,fetch,stop)}
+      try{if(!stop.aborted)address=await direct(item.supplier,[{...item,subtotal:item.price*item.qty}],place,fetch,stop)}
       catch{ /* Una tienda caída no invalida la respuesta de las demás. */ }
       signal?.throwIfAborted()
       const status=address?'listed':'unknown'

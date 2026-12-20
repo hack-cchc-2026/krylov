@@ -9,6 +9,14 @@ Desde **Pedidos → Buscar alternativas en 12 tiendas**, elige categoría y tien
 3. HABITA consulta cada producto y cantidad en un carrito de invitado independiente. Solo recomienda ofertas vigentes con precio coincidente, cantidad suficiente, dirección cotejada, costo explícito y fecha entre las llaves y el límite elegido. Puedes comparar en 3D antes de aceptar. La consulta vence en 15 minutos como máximo.
 4. El monto por modelo incluye la cantidad necesaria y su despacho. El presupuesto general cubre los productos. Los costos conjuntos de varias piezas en una tienda requieren confirmación en ese carrito. La compra y cualquier identificación final se completan en cada tienda.
 
+## Inventario de modelos 3D
+
+El índice local agrupa **138 modelos en 13 categorías**. Hay 53 referencias base, tres tallas para planos propios y 82 alternativas que se incorporan al probarlas. Los 182 complementos sin representación 3D quedan fuera del inventario. Las 274 fichas de los 12 portales se superponen con estos conjuntos. Los conteos corresponden a códigos de producto con una representación en HABITA. Algunas referencias comparten geometría y cambian de tamaño o acabado.
+
+Ejecuta `pnpm catalogo:inventario` y abre `evidence/recintos/inventario.html`. Puedes buscar por categoría, comercio, nombre o código. El informe incluye las miniaturas y medidas en centímetros y funciona sin conexión. Los enlaces de cada producto abren la tienda y requieren internet.
+
+Las [tres tallas adicionales](../market/sizes.json) son dos camas de 90 y 105 cm de ancho y una mesa de 180 × 90 cm. Se conserva el catálogo del piloto Olivo. Los precios de las fichas son referencias sujetas a verificación al preparar el pedido. Las tallas sintéticas solo existen en las pruebas y quedan fuera del visor y de los pedidos.
+
 ## Cobertura al 16 de diciembre de 2026
 
 | Portal | Referencias | Nuevas |
@@ -29,7 +37,7 @@ Desde **Pedidos → Buscar alternativas en 12 tiendas**, elige categoría y tien
 
 Los 274 registros se componen de los [14 anteriores](tiendas-chile.md) y [260 fichas adicionales](../market/expanded.json) con enlace y procedencia de medidas. Los códigos identifican productos de una selección curada. Ferretería Jaramillo también vende en Chilemat. Los portales no acreditan inventarios independientes. IKEA Chile, Rosen Chile y Sodimac aportan otras 43 referencias fuera de este circuito sin cuenta.
 
-Hay 82 modelos 3D adicionales y 178 complementos nuevos. Para revisar una pieza, abre la ficha del comercio. Las geometrías y acabados de los 135 modelos son representaciones aproximadas. Algunos productos se muestran cerrados. Las zonas de apertura, ventilación, acceso al edificio, conexiones y montaje requieren revisión. Entre los complementos, «–» indica una dimensión sin publicar. Un modelo sin fondo declarado queda fuera de una búsqueda que exige fondo máximo. Los complementos no alteran la planta ni el subtotal de los pedidos.
+Hay 82 modelos 3D adicionales y 178 complementos nuevos. Para revisar una pieza, abre la ficha del comercio. Las geometrías y acabados de los 135 modelos disponibles en esa fecha son representaciones aproximadas. Algunos productos se muestran cerrados. Las zonas de apertura, ventilación, acceso al edificio, conexiones y montaje requieren revisión. Entre los complementos, «–» indica una dimensión sin publicar. Un modelo sin fondo declarado queda fuera de una búsqueda que exige fondo máximo. Los complementos no alteran la planta ni el subtotal de los pedidos.
 
 ## Consulta pública en Ñuñoa
 

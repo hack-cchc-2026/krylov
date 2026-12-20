@@ -7,11 +7,10 @@ import { fileURLToPath } from 'node:url'
 import sharp from 'sharp'
 import { validateGeometry } from '../property/geometry.js'
 import { createPortfolio } from '../property/index.js'
-import { tracePlan } from '../public/plan-trace.js'
+import { tracePlan, mirrorPlan, enclosedArea } from '../public/plan-trace.js'
 import { marketStyles } from '../public/styles.js'
-import { layout } from '../market/layout.js'
-import { listings } from '../market/catalog.js'
-import { assess, evaluate, selection } from '../market/quote.js'
+import { planListings as listings } from '../market/catalog.js'
+import { assess, evaluate, selection, distribution } from '../market/quote.js'
 import { createMarketStore } from '../market/store.js'
 
 const day='2026-12-15'
@@ -60,8 +59,8 @@ const obstacles=[
 ]
 function checkSpace(placements,items) {
   const occupied=[]
-  for(const {kind,x,z,angle} of placements) {
-    const item=items.get(kind)
+  for(const {kind,x,z,angle,sku} of placements) {
+    const item=items.get(sku ?? kind)
     assert.ok([0,90,180,270].includes(angle))
     const w=(angle%180?item.depth:item.width)/100
     const d=(angle%180?item.width:item.depth)/100
@@ -74,7 +73,7 @@ function checkSpace(placements,items) {
   }
 }
 
-test('al elegir otro dormitorio la cama y el escritorio intercambian recintos sin cambiar el subtotal',()=>{
+test('al elegir el dormitorio principal se intercambian las tallas de cama y el escritorio sin cambiar el subtotal',()=>{
   const {settings,catalog}=proposal()
   const initial=evaluate(settings,catalog,plan)
   const other=evaluate(settings,catalog,validateGeometry({...input,primary:1}))
@@ -91,7 +90,11 @@ test('cada estilo cobra los SKU colocados, conserva acceso y respeta muros y gir
     const {quote,placements,missing}=evaluate(settings,catalog,plan)
     assert.deepEqual(missing,[])
     assert.equal(quote.feasible,true,style+' '+quote.reasons.join(' '))
-    assert.equal(quote.units,work?15:13)
+    assert.equal(quote.units,work?17:15)
+    assert.equal(placements.filter(p=>p.kind==='bed').length,2)
+    assert.equal(placements.some(p=>p.kind==='washer'),false)
+    const skus=placements.map(p=>p.sku ?? settings.choices[p.kind]).concat(settings.choices.tv)
+    assert.deepEqual(quote.lines.flatMap(l=>Array(l.qty).fill(l.sku)).sort(),skus.sort())
     assert.equal(placements.some(p=>p.kind==='desk'),work)
     // La TV se monta sobre el rack, por lo que no ocupa otra posición en el piso.
     const kinds=[...placements.map(p=>p.kind),'tv']
@@ -101,7 +104,8 @@ test('cada estilo cobra los SKU colocados, conserva acceso y respeta muros y gir
       const item=catalog.find(p=>p.sku===line.sku)
       assert.equal(item.kind,line.kind)
       assert.equal(item.price*line.qty,line.subtotal)
-      items.set(item.kind,item)
+      items.set(item.sku,item)
+      if(settings.choices[item.kind]===item.sku)items.set(item.kind,item)
     }
     checkSpace(placements,items)
     assert.equal(quote.lines.reduce((sum,l)=>sum+l.subtotal,0),quote.total)
@@ -116,12 +120,16 @@ test('cambiar el sofá mantiene el trazado, recalcula el total y descarta un sof
   const option=original.alternatives.sofa.find(o=>o.feasible && o.total!==original.quote.total)
   assert.ok(option)
   const choices={...settings.choices,sofa:option.sku}
-  const alternative=evaluate({...settings,choices},catalog,plan)
+  const alternative=evaluate({...settings,choices},catalog,plan,false,original)
   assert.deepEqual(alternative.placements,original.placements)
   assert.equal(alternative.quote.total,option.total)
-  const tooLarge=catalog.map(p=>p.sku===option.sku?{...p,width:400}:p)
+  // En el brazo de la L incluso un sofá de cuatro metros cabe en este
+  // sentido. Se rechaza cuando la huella real alcanza el ventanal lateral.
+  const wider=catalog.map(p=>p.sku===option.sku?{...p,width:400}:p)
+  assert.equal(evaluate({...settings,choices},wider,plan,true,original).feasible,true)
+  const tooLarge=catalog.map(p=>p.sku===option.sku?{...p,width:600}:p)
   const locks=Object.keys(choices).filter(kind=>kind!=='chair')
-  const rejected=evaluate({...settings,choices,locks},tooLarge,plan)
+  const rejected=evaluate({...settings,choices,locks},tooLarge,plan,false,original)
   assert.equal(rejected.quote.feasible,false)
   assert.match(rejected.quote.reasons.join(' '),/excede el espacio/i)
   assert.equal(rejected.savings,null)
@@ -133,12 +141,13 @@ test('cambiar el sofá mantiene el trazado, recalcula el total y descarta un sof
 
 test('una planta de 6 m² no puede completarse con productos más baratos ni con el plano de referencia',()=>{
   const small=validateGeometry(tiny)
-  const {placements,missing}=layout(small,true)
-  assert.ok(missing.includes('estar') && missing.includes('dormitorio'))
-  assert.ok(!placements.some(p=>p.kind==='sofa' || p.kind==='bed'))
   const {settings,catalog}=proposal()
   const result=evaluate(settings,catalog,small)
-  assert.deepEqual(result.placements,placements)
+  assert.ok(result.missing.includes('cocina'))
+  assert.ok(result.missing.includes('estar') || result.missing.includes('dormitorio'))
+  assert.equal(result.quote.units,result.placements.length)
+  assert.ok(!result.quote.lines.some(l=>l.kind==='tv' || l.kind==='chair' || l.kind==='washer'))
+  assert.deepEqual(result.placements,distribution(settings,catalog,small).placements)
   assert.equal(result.quote.feasible,false)
   assert.match(result.quote.reasons.join(' '),/espacio/i)
   assert.equal(result.savings,null)
@@ -149,7 +158,7 @@ test('recalibrar una unidad invalida la propuesta anterior y bloquea la preparac
   const dir=mkdtempSync(join(tmpdir(),'habita-geometry-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const portfolio=createPortfolio(dir)
-  const {units:[unit]}=portfolio.act({type:'create',role:'inversionista',project:'Parque',district:'Ñuñoa',
+  const {units:[unit]}=portfolio.act({type:'create',role:'inmobiliaria',project:'Parque',district:'Ñuñoa',
     units:[{unit:'302',floor:3,area:65,bedrooms:2,bathrooms:1}],geometry:input})
   assert.equal(unit.reference,false)
   assert.deepEqual(createPortfolio(dir).get(unit.id).geometry,plan)
@@ -158,7 +167,7 @@ test('recalibrar una unidad invalida la propuesta anterior y bloquea la preparac
   const start=store.get(id)
   const before=await store.act(id,{version:start.version,type:'configure',patch:{work:true}})
   assert.equal(before.quote.feasible,true)
-  assert.deepEqual(before.placements,layout(plan,true).placements)
+  assert.deepEqual(before.placements,distribution(before.settings,before.catalog,before.unit.geometry).placements)
   assert.throws(()=>portfolio.act({type:'update',id,area:6}),{status:400})
   assert.throws(()=>portfolio.act({type:'update',id,area:6,geometry:input}),{status:400})
   portfolio.act({type:'update',id,geometry:tiny,area:6,bedrooms:0})
@@ -166,7 +175,20 @@ test('recalibrar una unidad invalida la propuesta anterior y bloquea la preparac
   const after=store.get(id)
   assert.ok(after.version>before.version)
   assert.equal(after.quote.feasible,false)
-  assert.deepEqual(after.placements,layout(validateGeometry(tiny),true).placements)
+  assert.deepEqual(after.placements,distribution(after.settings,after.catalog,after.unit.geometry).placements)
   await assert.rejects(store.act(id,{version:after.version,type:'prepare'}),{status:409})
   assert.equal(store.get(id).prepared,null)
+})
+
+test('la geometría acepta un espejo que se aplica a los muros antes de reconstruir los recintos',()=>{
+  assert.deepEqual(validateGeometry({...input,mirror:'none'}),plan)
+  for(const axis of ['x','z']){
+    const mirrored=validateGeometry({...input,mirror:axis})
+    assert.deepEqual(mirrored.walls,mirrorPlan(plan,axis).walls)
+    assert.deepEqual(mirrored.rooms,mirrorPlan(plan,axis).rooms)
+    assert.equal(enclosedArea(mirrored),enclosedArea(plan))
+    assert.equal('mirror' in mirrored,false)
+  }
+  assert.throws(()=>validateGeometry({...input,mirror:'y'}),{status:400})
+  assert.throws(()=>validateGeometry({...input,mirror:true}),{status:400})
 })

@@ -10,10 +10,10 @@ La **gerencia comercial** contrata por proyecto. El **jefe de sala** valida la t
 
 ## De la visita a la reserva
 
-Este recorrido es opcional. Por defecto, **Diseñar en 3D** abre el visor directamente. Para probar la sala de ventas, inicia HABITA con `HABITA_VENTAS=1 pnpm start`. La prueba `pnpm ventas` la activa en su propio servidor temporal.
+La sala de ventas es opcional y se abre por separado en `/ventas.html`, en el mismo puerto de HABITA. En **Mis proyectos** se gestiona el inventario y el diseño de cada departamento. Aquí se guarda una propuesta independiente por comprador para que dos visitas puedan probar muebles y presupuestos distintos sobre un mismo plano. Si el inventario está vacío, primero [carga una unidad](unidades.md#cargar-una-unidad).
 
 1. Abre [Sala de ventas](http://127.0.0.1:4173/ventas.html) y elige **Nueva propuesta**. Selecciona la unidad e identifica la visita con un alias como «Visita A». Evita datos personales en el alias y en el encargo. Al pulsar **Diseñar en 3D** se crea un borrador.
-2. Pide «Trabajo desde casa, quiero estilo Japandi y tengo 2,5 millones». Revisa el diseño y pulsa **Guardar propuesta → Volver a ventas**. Para otra visita al mismo departamento usa **Nueva propuesta** con otro alias. El plano es común. Cada visita conserva sus muebles y su presupuesto. Para cambiar una propuesta existente, ábrela desde su ficha y pulsa **Guardar cambios**.
+2. Pide «Trabajo desde casa, quiero estilo Japandi y tengo 2,5 millones». Revisa el diseño y pulsa **Guardar propuesta → Volver a propuestas**. Para otra visita al mismo departamento usa **Nueva propuesta** con otro alias. Para cambiar una propuesta existente, ábrela desde su ficha y pulsa **Guardar cambios**.
 3. En **Estado de la visita**, selecciona **En seguimiento**, elige una fecha y pulsa **Guardar seguimiento**. **Por contactar** reúne las fechas de hoy y las vencidas según Santiago. Para cerrar una oportunidad sin reserva usa **Descartada**.
 4. Cuando la inmobiliaria confirme la reserva, abre la ficha ganadora y selecciona **Reserva registrada → Registrar reserva**. Se requiere un diseño guardado. Solo cabe una reserva vigente por departamento. La sala bloquea nuevas propuestas y conserva las demás. Para corregirla, cambia el estado y confirma **Quitar reserva registrada**. El historial mantiene el diseño y el subtotal de productos al reservar.
 

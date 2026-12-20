@@ -16,3 +16,28 @@ export function motionQuality() {
     return moving && now<fallbackUntil
   }
 }
+
+// Three reserva memoria de GPU al usar el destino. Ajustar también los que
+// están inactivos libera el tamaño anterior sin reservar el nuevo por adelantado.
+export function lightBuffers(owner, full, half) {
+  let width, height, listening=false
+  function release() {
+    listening=false
+    if (!owner.hidden) return
+    for (const target of full) target.dispose()
+    for (const target of half) target.dispose()
+  }
+  return (w,h)=>{
+    // Al ocultar la pestaña se descartan solo los destinos transitorios.
+    // La siguiente pasada los vuelve a escribir antes de leerlos.
+    if (!listening && !owner.hidden) {
+      owner.addEventListener('visibilitychange',release,{once:true})
+      listening=true
+    }
+    if (width===w && height===h) return
+    width=w
+    height=h
+    for (const target of full) target.setSize(w,h)
+    for (const target of half) target.setSize(Math.ceil(w/2),Math.ceil(h/2))
+  }
+}

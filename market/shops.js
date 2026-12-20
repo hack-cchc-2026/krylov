@@ -24,7 +24,12 @@ export const integrated=additions.filter(p=>p.kind!=='extra')
 export const featured=[...original,...additions]
 export const expanded=extended.map(p=>({...p,expanded:true,supplemental:true,secondary:true}))
 export const products=[...featured,...expanded]
-export const guestUnits=item=>['night','chair'].includes(item.kind)?2:item.qty??1
+// En una propuesta manda la cantidad calculada por el servidor. Fuera de
+// una unidad, las comprobaciones del catálogo conservan el par de referencia.
+export const guestUnits=item=>item.qty ?? (['night','chair'].includes(item.kind)?2:1)
+export const validUnits=(item,qty)=>Number.isSafeInteger(qty) && qty>0 &&
+  (item.kind==='night'?qty<=100:item.kind==='bed'?qty<=50:
+    item.kind==='chair'?[2,4,6].includes(qty):qty===(item.kind==='extra'?item.qty??1:1))
 export const usesDistrict=name=>['Electrolux','Mademsa','Fensa'].includes(name)
 export const directNames=[...new Set(products.filter(p=>p.kind!=='extra').map(p=>p.supplier))]
 

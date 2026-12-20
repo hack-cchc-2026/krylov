@@ -1,3 +1,4 @@
+import { requestResponse } from '../features/usage.js'
 import { marketStyles } from '../public/styles.js'
 import { adviceOnly } from './conversation.js'
 
@@ -82,21 +83,15 @@ export async function requestPlan(text, state, local, simulate, history=[]) {
   const signal = AbortSignal.timeout(12_000)
   for (let step = 0; step < 4; step++) {
     const tools = !plans.length ? [preview] : step === 3 ? [select] : [preview, select]
-    const response = await fetch('https://api.openai.com/v1/responses', {
-      method: 'POST', signal, redirect: 'error',
-      headers: {'Content-Type': 'application/json', Authorization: 'Bearer ' + process.env.OPENAI_API_KEY},
-      body: JSON.stringify({
-        model: process.env.OPENAI_MODEL || 'gpt-5.4-mini',
-        store: false, include: ['reasoning.encrypted_content'],
-        instructions:state.market?instructions+' Usa el historial como contexto, sin copiar cambios de mensajes anteriores. '+
-          'Elige style si piden otra ambientación. Mantén style en null para cambios de una sola pieza. '+
-          'Los importes cubren productos, la fecha es una meta y listed indica publicación en línea. '+
-          'Al elegir, responde en advice con una sola frase en español sobre combinaciones estéticas sin cifras, marcas ni información comercial.':instructions,
-        input, tools, tool_choice: 'required', parallel_tool_calls: false,
-      }),
-    })
-    if (!response.ok) throw new Error('Modelo no disponible')
-    const {output} = await response.json()
+    const {output} = await requestResponse('agent', {
+      model: process.env.OPENAI_MODEL || 'gpt-5.4-mini',
+      store: false, include: ['reasoning.encrypted_content'],
+      instructions:state.market?instructions+' Usa el historial como contexto, sin copiar cambios de mensajes anteriores. '+
+        'Elige style si piden otra ambientación. Mantén style en null para cambios de una sola pieza. '+
+        'Los importes cubren productos, la fecha es una meta y listed indica publicación en línea. '+
+        'Al elegir, responde en advice con una sola frase en español sobre combinaciones estéticas sin cifras, marcas ni información comercial.':instructions,
+      input, tools, tool_choice: 'required', parallel_tool_calls: false,
+    }, signal)
     const calls = output.filter(item => item.type === 'function_call')
     const [call] = calls
     if (calls.length !== 1 || !tools.some(tool => tool.name === call.name)) throw new Error('Herramienta inválida')

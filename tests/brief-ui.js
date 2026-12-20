@@ -61,10 +61,9 @@ try {
     await page.goto(root)
     assert.deepEqual(errors,[])
     const form=page.locator('.design-brief')
-    const expected=unit?text:await form.locator('textarea').inputValue()
-    if(!unit)assert.match(expected,/bambú/)
-    if(unit)await form.locator('textarea').fill(text)
-    if(unit)await form.locator('select').selectOption(unit.id)
+    const expected=text
+    await form.locator('textarea').fill(text)
+    await form.locator('select').selectOption(unit.id)
     assert.equal((await form.locator('button[type=submit]').innerText()).trim(),'Diseñar en 3D')
     await shot(name+'-portada')
     await form.locator('button[type=submit]').click()
@@ -84,20 +83,26 @@ try {
     return get(id)
   }
   assert.deepEqual(await get('properties/index'),[])
-  assert.equal((await submit('demo')).configured,false)
+  // Sin unidades no hay demo: el encargo se reemplaza por la invitación a cargar un proyecto.
+  await page.goto(root)
+  await page.locator('.brief-load').waitFor()
+  assert.equal(await page.locator('.design-brief').count(),0)
+  assert.equal(await page.locator('.brief-load').getAttribute('href'),'/unidades.html?nuevo=proyecto')
+  assert.equal(await page.locator('#design option').count(),0)
+  await shot('sin-unidades-portada')
   const fixture=fileURLToPath(new URL('../public/atelier/plano-ejemplo.png',import.meta.url))
   const {data,info}=await sharp(fixture).ensureAlpha().raw().toBuffer({resolveWithObject:true})
   const {width,depth,walls}=tracePlan({...info,data},65)
   const units=[]
-  for(const [unit,role] of [['803','inversionista'],['804','inmobiliaria']]){
-    const result=await act('properties',{type:'create',role,project:'Araucaria',district:'Ñuñoa',
+  for(const unit of ['803','804']){
+    const result=await act('properties',{type:'create',role:'inmobiliaria',project:'Araucaria',district:'Ñuñoa',
       geometry:{width,depth,walls,height:2.55,scale:'area'},
       units:[{floor:8,unit,area:65,bedrooms:2,bathrooms:1}]})
     units.push(result.units[0])
   }
   assert.deepEqual(await get('properties/index'),units.map(({id,label,district,role})=>({id,label,district,role})))
   const [other,unit]=units
-  assert.equal((await submit('individual',other)).unit.id,other.id)
+  assert.equal((await submit('segunda-unidad',other)).unit.id,other.id)
   await page.setViewportSize({width:390,height:844})
   const initial=await submit('unidad',unit)
   assert.equal(initial.configured,false)
@@ -128,7 +133,7 @@ try {
   await rejected({})
   assert.ok(isDeepStrictEqual(await get(unit.id),excluded),'Cambió la propuesta con problemas de stock')
   assert.deepEqual(errors,[])
-  console.log('Encargos de portada verificados en demo, unidad nueva y propuesta guardada.')
+  console.log('Encargos de portada verificados sin unidades, unidad nueva y propuesta guardada.')
 }finally{
   await browser?.close()
   server.closeAllConnections()

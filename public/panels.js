@@ -1,6 +1,7 @@
 import { preferences, marketFacts } from './shop.js'
+import { categories, optionsFor } from './host/alternatives.js'
 import { marketStyles, styles } from './styles.js'
-import { deliveryComparison, delayReview } from './logistics.js'
+import { deliveryComparison, delayReview } from './delivery-summary.js'
 import { btn, esc, icon, delta, day, money, product, schedule, orders, shortage, ref, linkedRepair } from './ui.js'
 const close = btn('home', '', 'close', 'round', 'Cerrar y volver a la unidad')
 const head = (kicker, title) =>
@@ -13,7 +14,9 @@ const facts = `<details><summary>¿Qué queda incluido?</summary>
 export function previewPrice(draft) {
   if (!draft) return ''
   const { quote: q } = draft
-  if(draft.market)return `<div class="preview-price" aria-live="polite"><span>Productos · ${esc(draft.settings.district)}</span><b>${money(q.total)}</b>
+  const conditions=draft.sale ? (q.unverified?'Precios por verificar':'Sin servicios') : esc(draft.settings.district)
+  if(draft.market)return `<div class="preview-price" aria-live="polite"><span>Productos · ${conditions}</span><b>${money(q.total)}</b>
+    ${draft.omitted?.length?'<small>Queda fuera de la propuesta · '+esc(draft.omitted.join(', '))+'.</small>':''}
     ${q.feasible?'':'<small class="danger">'+esc(q.reasons[0])+'</small>'}</div>`
   return `<div class="preview-price" aria-live="polite"><b>${money(q.total)}</b><span>${'Instalación · ' + day(q.date)}</span>
     ${q.feasible ? '' : `<small class="danger">${q.reasons[0]}</small>`}</div>`
@@ -76,7 +79,7 @@ function marketLimits(s,data) {
   const date=(name,label,min)=>`<label>${label}<span class="brief-control brief-date">
     <input name="${name}" type="date" required min="${min}" value="${esc(data[name])}">${icon('calendar')}
   </span></label>`
-  return `<div class="budget-label"><label for="budget">Presupuesto en CLP</label>
+  return `<div class="budget-label"><label for="budget">Tope de productos en CLP</label>
     ${btn('style:exact','Usar subtotal','','exact','Fijar el subtotal como límite')}</div>
     <budget-control class="brief-control">
       <button type="button" aria-label="Restar $100.000" title="Restar $100.000">${icon('minus')}</button>
@@ -92,6 +95,46 @@ function marketLimits(s,data) {
       <input type="checkbox" role="switch" name="work" ${data.work?'checked':''}></label>`
 }
 const providers={device:'IA local',ai:'OpenAI',local:'Reglas locales'}
+function estimatePanel(editor) {
+  if (!editor.estimate || editor.options || !editor.preview) return ''
+  const {quote,settings,catalog}=editor.preview
+  const difference=settings.budget-quote.total
+  const pending=quote.lines.some(line=>line.status!=='listed')
+  return `<section class="catalog-estimate" aria-label="Cotización de productos">
+    <small>Borrador · Solo productos${pending?' · Precios por verificar':''}</small>
+    <div><b>${money(quote.total)}</b> de ${money(settings.budget)}</div>
+    <span>${difference<0?'Sobre el tope por ':'Disponible para productos '}${money(Math.abs(difference))}</span>
+    <details><summary>Ver ${quote.units} productos</summary>
+      ${quote.lines.map(line=>`<div><span>${line.qty} × ${esc(catalog.find(p=>p.sku===line.sku)?.name)}</span>
+        <b>${money(line.subtotal)}</b></div>`).join('')}
+    </details></section>`
+}
+function comparison(editor) {
+  const models=optionsFor(editor.preview,editor.options)
+  if (!models.length) return ''
+  const label=categories[editor.options.kind][0]
+  const qty=editor.preview.quote.lines.find(row=>row.kind===editor.options.kind)?.qty ?? 1
+  const visible=models.filter(model=>!model.returnOnly).length
+  const count=editor.options.count
+  const badge=count>visible?'<small>'+visible+' de '+count+'</small>':''
+  return '<section class="chat-options"><h3>Opciones de '+label+badge+'</h3>'+
+    models.map((item,i)=>{
+      const size=[item.width,item.depth,item.height].map(n=>n.toLocaleString('es-CL')).join(' × ')+' cm'
+      const price=money(item.price*qty)+(qty===2?' el par':qty>1?' por '+qty:'')
+      const pending=item.status==='listed'?'':' · Precio por verificar'
+      const suggested=i===0 && editor.options.criteria?.sort==='recommended'
+      const state=item.selected?'En 3D':item.initial?'Volver al original':'Probar'
+      const image=item.image?'<img alt="" referrerpolicy="no-referrer" src="'+esc(item.image)+'">':''
+      const photo='<span class="option-photo" aria-hidden="true">'+icon(item.kind==='tv'?'console':item.kind)+image+'</span>'
+      // El encabezado ya indica la categoría. Conservar el nombre completo
+      // para quienes navegan directamente de un botón a otro.
+      const prefix=item.name.toLowerCase().startsWith(label+' ')?label.length+1:0
+      const name=prefix?'<span class="option-kind">'+esc(item.name.slice(0,prefix))+'</span>'+esc(item.name.slice(prefix)):esc(item.name)
+      return '<button type="button" '+(suggested?'class="suggested" ':'')+'data-action="tryOption:'+(i+1)+'" aria-pressed="'+item.selected+'" '+
+        (editor.thinking?'disabled':'')+'>'+photo+'<b>'+(i+1)+'</b><span class="option-copy">'+name+
+        '<small>'+size+'</small><small><em>'+price+'</em>'+(item.returnOnly?' · Fuera del filtro':pending)+'</small></span><strong>'+state+'</strong></button>'
+    }).join('')+'</section>'
+}
 function conversation(editor,data,today) {
   const {history=[],thinking,mode,text}=editor
   const target=new Date(today+'T12:00:00Z')
@@ -99,23 +142,29 @@ function conversation(editor,data,today) {
   const deadline=editor.started || editor.patch.deadline || data.keys>today?new Date(data.deadline+'T12:00:00Z'):target
   const due=deadline.toLocaleDateString('es-CL',{timeZone:'UTC',day:'numeric',month:'long'})
   const suggestions=['Si la cama no llega para el '+due+', busca otra','Busca un refrigerador de hasta 60 cm por menos de $350.000','Estilo Japandi, con escritorio y presupuesto de 60 UF']
-  return '<div class="conversation">'+
+  const {guided}=editor
+  const log=history.toReversed().map((turn,i)=>
+    turn.mode==='voice' ? '<div class="voice-reply"><small>'+icon('mic')+' HABITA · Voz</small><p class="reply">'+esc(turn.a)+'</p></div>' :
+    '<div><p class="asked">'+esc(turn.q)+'</p>'+
+    ((!i && !thinking && delayReview(editor.delay)) || deliveryComparison(turn.comparison) || '<p class="reply'+(turn.warning?' warning':'')+'">'+esc(turn.a)+'</p>'+
+    '<small>'+esc(!i && editor.search?'Catálogo de tiendas':turn.logistics?'Consulta de despacho':providers[turn.mode] || providers.local)+'</small>')+'</div>')
+  const turns=guided && log.length>1?log[0]+'<details class="chat-history"><summary>Conversación anterior</summary>'+log.slice(1).join('')+'</details>':log.join('')
+  const list=comparison(editor)
+  return '<div class="conversation">'+(guided?'<div class="chat-scroll">':'')+estimatePanel(editor)+
     (history.length || thinking ?
       '<div class="chat-log" role="log" aria-label="Conversación" aria-live="polite">'+
       (thinking?'<div><p class="asked">'+esc(text)+'</p><p role="status">'+(text.includes('Si la cama no llega')?'Consultando fechas y precios en tiendas…':'Revisando la propuesta…')+'</p></div>':'')+
-      history.toReversed().map((turn,i)=>
-        '<div><p class="asked">'+esc(turn.q)+'</p>'+
-        ((!i && !thinking && delayReview(editor.delay)) || deliveryComparison(turn.comparison) || '<p class="reply'+(turn.warning?' warning':'')+'">'+esc(turn.a)+'</p>'+
-        '<small>'+esc(!i && editor.search?'Catálogo de tiendas':turn.logistics?'Consulta de despacho':providers[turn.mode] || providers.local)+'</small>')+'</div>').join('')+'</div>'
+      turns+'</div>'
       : '<div class="chat-start"><h2>¿Qué ajustamos?</h2>'+
-        suggestions.map((sample,i)=>btn('suggest:'+i,'<span>'+sample+'</span>'+icon('open'),['calendar','layers','desk'][i],'chat-tip')).join('')+'</div>')+
+        suggestions.map((sample,i)=>btn('suggest:'+i,'<span>'+sample+'</span>'+icon('open'),['calendar','fridge','desk'][i],'chat-tip')).join('')+'</div>')+
+    list+(guided?'</div>':'')+
     '<div class="chat-info"><span class="chat-tone" style="background-image:url(/atelier/thumbs/'+data.style+'.webp)"></span><span>'+marketStyles[data.style].title+' · Hasta '+money(data.budget)+'</span>'+
       (history.length?btn('clearChat','Borrar chat','','','Borrar conversación sin cambiar la selección',thinking):'')+'</div>'+
-    '<div class="field chat-field"><textarea name="brief" aria-label="Describe tu encargo" maxlength="1200" rows="2" placeholder="Cuéntame qué quieres cambiar…" '+
+    '<div class="field chat-field"><textarea name="brief" aria-label="Describe tu encargo" maxlength="1200" rows="'+(guided?1:2)+'" placeholder="Escribe un cambio…" '+
     (thinking?'disabled':'')+'>'+(thinking?'':esc(text))+'</textarea><div class="row">'+
     '<span class="chat-model"><select name="mode" aria-label="Modo del agente" '+(thinking?'disabled':'')+'>'+
       Object.entries(providers).map(([id,label])=>'<option value="'+id+'" '+(mode===id?'selected':'')+'>'+label+'</option>').join('')+
-    '</select>'+icon('chevron')+'</span>'+btn('mic','','mic','round','Dictar y revisar',thinking)+btn('read','','arrow','round primary','Enviar mensaje',thinking)+'</div>'+
+    '</select>'+icon('chevron')+'</span>'+btn('mic',guided?'Dictar':'','mic',guided?'chat-dictate':'round','Dictar y revisar',thinking)+btn('read','','arrow','round primary','Enviar mensaje',thinking)+'</div>'+
     '</div><small class="chat-privacy">'+(mode==='ai'?'OpenAI recibe tu consulta y los turnos en línea. Evita datos personales.':'Usa solo tu comuna, sin datos personales.')+'</small></div>'
 }
 export function settingsPanel(s, editor) {
@@ -126,7 +175,8 @@ export function settingsPanel(s, editor) {
   const changes = Object.keys(patch.choices || {}).filter(k => choices[k] !== s.settings.choices[k])
   const chat=s.market && editor.chat
   const control=(id,label,graphic,active)=>'<button type="button" data-action="'+id+'" aria-pressed="'+active+'" '+(thinking?'disabled':'')+'>'+icon(graphic)+label+'</button>'
-  const nav=s.market?'<div class="row brief-header"><small class="kicker">'+esc(s.unit?.label || 'Olivo 604')+'</small>'+close+'</div>'+
+  const fold=editor.guided?btn('fold','Ver en grande','full','fold-editor'):''
+  const nav=s.market?'<div class="row brief-header"><small class="kicker">'+esc(s.unit?.label || 'Olivo 604')+'</small>'+fold+close+'</div>'+
     '<div class="editor-nav">'+control('preferences','Preferencias','tune',!chat)+control('chat','Conversar','chat',chat)+'</div>':head('Olivo 604', 'Requisitos del cliente')
   return (
     nav +
@@ -165,7 +215,10 @@ export function settingsPanel(s, editor) {
     ${s.market ? marketFacts : facts}
     </div>
     ${editor.needsReview && message ? '<label class="toggle acknowledge"><input type="checkbox" name="acknowledged" required>Continuar con los valores actuales</label>' : ''}
-    <div class="submit-row">${previewPrice(preview)}${chat && editor.search && !thinking?
+    <div class="submit-row">
+      ${editor.guided && s.settings.deadline<s.today && data.deadline===s.today?
+        '<small class="draft-deadline">Fecha vencida. Simulando al '+day(s.today)+'. Revisa la fecha en Preferencias antes de guardar.</small>':''}
+      ${previewPrice(preview)}${chat && editor.search && !thinking?
       btn('chatCatalog',(s.sale?'Guardar y comparar':editor.started?'Verificar entregas':'Crear propuesta y comparar')+icon('arrow'),'','primary wide'):
       `<button class="primary wide" type="submit" ${thinking ? 'disabled' : ''}>${s.sale ? (editor.started ? 'Guardar cambios' : 'Guardar propuesta') : editor.started ? 'Aplicar cambios' : 'Crear propuesta'} ${icon('arrow')}</button>`}</div>
     </form>`

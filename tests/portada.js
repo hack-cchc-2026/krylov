@@ -1,14 +1,15 @@
 import { launchBrowser } from './browser.js'
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
+import { createMarketStore } from '../market/store.js'
 
 process.env.HABITA_DATA=mkdtempSync(join(tmpdir(),'habita-portada-'))
 process.env.PORT='0'
 delete process.env.HABITA_ENSAYO
-delete process.env.HABITA_VENTAS
+delete process.env.HABITA_STAFF_PIN
 delete process.env.OPENAI_API_KEY
 const {server}=await import('../server.js')
 if (!server.listening) await new Promise(resolve=>server.once('listening',resolve))
@@ -44,114 +45,191 @@ try {
     const bytes=await page.screenshot({fullPage})
     await sharp(bytes).webp({quality:91}).toFile(join(folder,name+'.webp'))
   }
-  const checkRoom=async(style,room)=>{
-    const current=page.locator('.shown[data-room="'+room+'"][data-look="'+style+'"]')
-    await current.waitFor()
-    await current.evaluate(img=>img.decode())
-    assert.equal(await page.locator('.shown').count(),1)
-    const visit=await page.locator('.visit').getAttribute('href')
-    const target=new URL(visit,root)
-    assert.equal(target.searchParams.get('vista'),'3d')
-    assert.equal(target.searchParams.get('estilo') || 'natural',style)
-    assert.equal(target.searchParams.get('ambiente'),room==='living'?'piloto':room)
-    assert.equal(await page.locator('.caption a').getAttribute('href'),visit)
-    const plan=await page.locator('figcaption a').getAttribute('href')
-    assert.equal(new URL(plan,root).searchParams.get('estilo') || 'natural',style)
-    assert.equal(await page.locator('.visit').getAttribute('href'),visit)
-    assert.equal(await page.locator('[data-view][aria-pressed=true]').getAttribute('data-view'),room)
+  // Verificar la entrada comercial real antes de montar la muestra de archivo.
+  for (const path of ['/','/inicio.html']) {
+    await page.goto(root+path)
+    assert.equal(page.url(),root+path)
+    await page.locator('.lead .start-plan').waitFor()
+    assert.equal(await page.locator('a[href*="vista="]').count(),0)
   }
+  await page.locator('.plan-example').click()
+  await page.locator('.plan-frame canvas').waitFor()
+  assert.match(await page.locator('.step-hint').innerText(),/65 m²/)
+  await page.locator('.route-back').click()
+  await page.locator('a[data-units]').click()
+  await page.locator('.empty').waitFor()
+  assert.equal(await page.locator('a[href^="/ventas.html"]').count(),0)
+  await page.goto(root+'/ventas.html')
+  await page.locator('.sample input').waitFor()
+  const sample=page.locator('.sample')
+  const sources=await sample.locator('img').evaluateAll(images=>Promise.all(images.map(async img=>{
+    await img.decode()
+    return [img.getAttribute('src'),img.naturalWidth,img.naturalHeight]
+  })))
+  assert.deepEqual(sources,['pilot-natural','swap-olive'].map(name=>['/atelier/portada/'+name+'.webp',3264,2040]))
+  await sample.locator('input').fill('60')
+  assert.equal(await sample.evaluate(el=>el.style.getPropertyValue('--cut')),'60%')
+  await shot('sala-de-ventas')
+  report.sales={entry:page.url(),sources}
+
+  // Solo esta pestaña carga el HTML histórico y el catálogo temporal de Olivo.
+  // No se publica ninguna ruta ni se da de alta una visita para esta muestra.
+  const catalog=createMarketStore(join(process.env.HABITA_DATA,'muestra'))
+  // El catálogo de archivo envía una sola instantánea. Cerrar su suscripción
+  // después de recibirla evita que el navegador intente reconectarse.
+  const sampleViewer=readFileSync(new URL('../public/index.html',import.meta.url),'utf8').replace('</head>',`
+    <script>
+      window.EventSource=class extends EventSource {
+        constructor(url) {
+          super(url)
+          this.addEventListener('message',()=>this.close(),{once:true})
+        }
+      }
+    </script></head>`)
+  const archive=async route=>{
+    const req=route.request()
+    const url=new URL(req.url())
+    const path=url.pathname
+    if (req.isNavigationRequest() && ['/', '/inicio.html', '/duo.html', '/unidades.html'].includes(path)) {
+      if (path==='/' && url.search) return route.fulfill({body:sampleViewer,contentType:'text/html'})
+      const file=path==='/'?'inicio.html':path.slice(1)
+      return route.fulfill({path:join('public',file),contentType:'text/html'})
+    }
+    const match=path.match(/^\/api\/([A-Z0-9]{8})(\/events)?$/)
+    if (!match) return route.fallback()
+    const [,id,stream]=match
+    if (stream) return route.fulfill({contentType:'text/event-stream',
+      body:'data: '+JSON.stringify(catalog.get(id))+'\n\n'})
+    const action=req.method()==='POST'?req.postDataJSON():null
+    if (!action || action.type==='refresh') return route.fulfill({json:catalog.get(id)})
+    if (action.type==='preview') return route.fulfill({json:catalog.preview(id,action.patch)})
+    return route.fulfill({json:await catalog.act(id,action)})
+  }
+  await page.route(root+'/**',archive)
   await page.goto(root)
-  await page.locator('#headline').waitFor()
+  const headline=page.locator('.cover h1')
+  await headline.waitFor()
+  assert.equal(await page.getByRole('heading',{level:1}).count(),1)
+  assert.ok((await headline.innerText()).trim())
   assert.equal(new URL(page.url()).search,'')
+  assert.equal(await page.locator('html[data-sales]').count(),0)
+  const projectPath='/unidades.html?nuevo=proyecto&desde=inicio'
+  const examplePath='/unidades.html?nuevo=proyecto&ejemplo=1'
   const paths = await page.locator('main a').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('href')))
   assert.ok(!paths.some(path=>path?.startsWith('/ventas.html')))
-  for (const path of ['/unidades.html?nuevo=proyecto','/unidades.html?nuevo=departamento','/?vista=planta'])
+  for (const path of [projectPath,examplePath])
     assert.ok(paths.includes(path),path)
-  assert.deepEqual(await page.locator('.site-header nav a').allTextContents(),['Cómo funciona','Ver demo 3D'])
-  assert.equal((await page.locator('.start-plan').innerText()).trim(),'Subir plano')
-  assert.deepEqual(await page.locator('[data-layout]').allTextContents(),['Sin muebles','Con HABITA'])
+  // Las unidades se cargan solo dentro de un proyecto.
+  assert.ok(!paths.some(path=>path?.includes('nuevo=departamento')),'Quedó un acceso individual')
+  const links=selector=>page.locator(selector).evaluateAll(nodes=>nodes.map(a=>[a.textContent.trim(),a.getAttribute('href')]))
+  const homeLink=page.locator('.site-header a[href="#inicio"]')
+  const how=page.locator('.site-header nav a[href="#personalizar"]')
+  const projects=page.locator('.site-header nav a[href="/unidades.html"]')
+  assert.match(await homeLink.innerText(),/HABITA/)
+  assert.deepEqual(await links('.site-header nav a'),[['Cómo funciona','#personalizar'],['Mis proyectos','/unidades.html']])
+  assert.equal(await page.locator('.site-header .toggle,.site-header .start-plan,.site-header .visit,form').count(),0)
+  const startPlan=page.locator('.lead #design .start-plan')
+  const examplePlan=page.locator('.lead #design .plan-example')
+  assert.deepEqual(await links('.lead #design a'),[['Cargar proyecto',projectPath],['Usar plano de ejemplo',examplePath]])
+  assert.equal(await startPlan.getAttribute('href'),projectPath)
+  assert.equal(await examplePlan.getAttribute('href'),examplePath)
+  assert.equal(await page.locator('#empezar,[href="#empezar"],.studio,figcaption,.play-build,.example,[data-layout],.configurations,#personalizar video').count(),0)
+  assert.deepEqual(paths.filter(path=>path?.includes('vista=')),['/?vista=3d&ambiente=ventana'])
+  assert.deepEqual(await page.locator('video').evaluateAll(videos=>videos.map(v=>v.id)),['proposal-film'])
+  const comparison=page.locator('#personalizar .comparison')
+  const slider=comparison.locator('input#cut[type=range]')
+  assert.deepEqual(await slider.evaluate(el=>[el.min,el.max,el.value]),['0','100','42'])
+  assert.deepEqual(await comparison.locator('img').evaluateAll(images=>images.map(img=>img.getAttribute('src'))),
+    ['/atelier/portada/vacant.webp','/atelier/portada/furnished.webp'])
+  const stops=page.locator('#personalizar button[data-stop]')
+  assert.deepEqual(await stops.evaluateAll(buttons=>buttons.map(b=>[b.dataset.stop,b.textContent.trim()])),
+    [['100','Sin muebles'],['0','Amoblado']])
   assert.equal(await page.locator('.add-desk,[href*="perfil="],[href*="rol="],[href*="escritorio="]').count(),0)
   assert.doesNotMatch(await page.locator('#personalizar').innerText(),/escritorio|piloto/i)
   await page.evaluate(()=>Promise.all(Array.from(document.images,img=>img.decode())))
-  await checkRoom('natural','living')
+  assert.equal(await page.locator('.cover :is(.controls,.where,.plan,.turn,.finishes,.switch-piece,.film-control)').count(),0)
+  // Con movimiento reducido la fachada es estática hasta que se pide reproducir.
+  const film=page.locator('#proposal-film')
+  for(const [width,height,resolution] of [[1440,810,[3840,2160]],[390,844,[1920,1080]]]){
+    await viewport(width,height)
+    await page.reload()
+    assert.equal(await film.getAttribute('src'),null)
+    assert.match(await film.getAttribute('poster'),/olivo\.webp$/)
+    const playback=page.locator('.playback')
+    await playback.click()
+    await page.locator('.cover.screening').waitFor()
+    await playback.click()
+    assert.deepEqual(await film.evaluate(v=>[v.videoWidth,v.videoHeight,v.paused,v.loop,v.muted]),[...resolution,true,true,true])
+    for(const [profile,offset] of [['home',0],['rental',14.5]]) {
+      const seek=async t=>film.evaluate((v,time)=>new Promise(resolve=>{
+        v.addEventListener('seeked',()=>resolve(),{once:true})
+        v.currentTime=time
+      }),t+offset)
+      await seek(12)
+      assert.equal(await page.locator('.dimension.measuring').getAttribute('data-size'),profile)
+      await seek(14.1)
+      const panel=page.locator('.search.current')
+      assert.equal(await panel.getAttribute('data-profile'),profile)
+      assert.equal(await panel.locator('.found').count(),1)
+      await seek(16.2)
+      assert.equal(await panel.locator('.found').count(),3)
+      assert.deepEqual(await panel.locator('b').allTextContents(),['IKEA Chile','Rosen','Sodimac'])
+      assert.ok(await panel.evaluate(el=>{
+        const r=el.getBoundingClientRect(),actions=document.querySelector('#design').getBoundingClientRect()
+        return r.right<=innerWidth && r.bottom<=innerHeight && (r.top>actions.bottom || r.left>actions.right)
+      }))
+      await shot('busqueda-'+profile+'-'+width)
+      await seek(18.3)
+      assert.equal(await page.locator('.total.current').getAttribute('data-profile'),profile)
+    }
+  }
+  await page.reload()
   assert.equal(await page.locator('footer,.case,[href*="sol=1"]').count(),0)
   assert.doesNotMatch(await page.locator('main').innerText(),/luz natural|distintas horas|entra el sol/i)
-  assert.match(await page.locator('#headline').innerText(),/¿El mismo piloto\s+para cien familias\?/)
   assert.ok(await page.evaluate(()=>document.fonts.check('525 64px "Instrument Sans"')))
-  assert.equal(await page.locator('.interiors img').count(),1,'Se carga sólo el ambiente visible')
-  for (const [width,height] of [[1440,900],[1920,1080],[1366,768],[1024,768],[1017,624],[900,650],[820,1180],[721,880],[720,760],[390,844],[375,667],[320,568]]) {
+  for (const [width,height] of [[1440,900],[1920,1080],[1366,768],[1024,768],[1017,624],[900,650],[820,1180],[721,880],[720,760],[520,800],[519,800],[390,844],[375,667],[320,568]]) {
     await viewport(width,height)
+    assert.equal(await how.isVisible(),width>=520,'Cómo funciona a '+width+' px')
+    for (const link of [homeLink,projects,startPlan,examplePlan])
+      assert.ok(await link.isVisible(),(await link.innerText()).trim()+' a '+width+' px')
     const clipped=await page.evaluate(()=>{
       const problems=[]
       if (document.documentElement.scrollWidth>innerWidth) problems.push('overflow')
-      const selectors=['.lead','.design-brief','.caption','.finishes','header','.entry','figure','.controls','.example','.configurations','.walkthrough']
+      const selectors=['.lead','.cover h1','#design','header','#personalizar','.comparison','.walkthrough']
       for (const name of selectors) {
         const el=document.querySelector(name)
         const rect=el.getBoundingClientRect()
         if (rect.left<0 || rect.right>innerWidth+1 || el.scrollWidth>el.clientWidth+1) problems.push(name)
       }
-      const headline=document.querySelector('#headline')
-      if (headline.offsetHeight>parseFloat(getComputedStyle(headline).lineHeight)*2.1) problems.push('titular de más de dos líneas')
+      const headline=document.querySelector('.cover h1')
+      const bounds=headline.getBoundingClientRect()
+      // La fuente puede extender los descendentes fuera de la caja de línea.
+      const clipped=getComputedStyle(headline).overflowY!=='visible' && headline.scrollHeight>headline.clientHeight+1
+      if (!bounds.width || !bounds.height || bounds.top<0 || bounds.top+headline.scrollHeight>innerHeight || clipped)
+        problems.push('titular recortado')
       if (document.querySelector('.lead').getBoundingClientRect().bottom>innerHeight) problems.push('primera acción')
-      if (document.querySelector('.finishes').getBoundingClientRect().bottom>innerHeight) problems.push('cambiar estilo')
       return problems
     })
     report.home.push({width,height,clipped})
     await shot('portada-'+width,true)
   }
+  await viewport(520,800)
+  await how.click()
+  assert.equal(new URL(page.url()).hash,'#personalizar')
+  await homeLink.click()
+  assert.equal(new URL(page.url()).hash,'#inicio')
   await viewport(390,844)
-  await page.locator('.toggle').click()
-  await page.locator('#roles').waitFor()
-  await shot('menu')
-  await page.keyboard.press('Escape')
-  assert.equal(await page.locator('.toggle').getAttribute('aria-expanded'),'false')
-  await page.locator('[data-style=clay]').click()
-  assert.equal(await page.locator('.name b').innerText(),'Arcilla')
-  await page.keyboard.press('ArrowRight')
-  await checkRoom('olive','living')
-  assert.equal(await page.locator('.shown').getAttribute('data-look'),'olive')
-  await shot('oliva')
-  await page.locator('[data-step="1"]').click()
-  await checkRoom('olive','kitchen')
-  await shot('cocina-390')
-  await page.locator('[data-step="-1"]').click()
-  await page.locator('[data-step="-1"]').click()
-  await checkRoom('olive','bedroom')
-  await shot('dormitorio-390')
-  await page.locator('.start-plan').click()
-  await page.locator('[data-stop="100"]').click()
-  assert.equal(await page.locator('#cut').inputValue(),'100')
-  await page.locator('[data-stop="0"]').click()
-  assert.equal(await page.locator('#cut').inputValue(),'0')
-  await page.locator('#cut').focus()
-  await page.keyboard.press('ArrowRight')
-  assert.equal(await page.locator('#cut').inputValue(),'1')
-  await page.goto(root+'/inicio.html')
+  await startPlan.click()
+  await page.locator('[name=project]').waitFor()
+  assert.equal(page.url(),root+projectPath)
+  await page.locator('#entry a[href="/inicio.html"]').click()
+  await headline.waitFor()
   await viewport(1440,900)
-  report.combinations=[]
-  for (const style of ['natural','olive','clay']) {
-    await page.locator('[data-style="'+style+'"]').click()
-    const planVariant=style==='natural'?'':'-'+style
-    assert.equal(await page.locator('.furnished').getAttribute('src'),'/atelier/portada/furnished'+planVariant+'.webp')
-    await page.locator('.furnished').evaluate(img=>img.decode())
-    for (const room of ['kitchen','bedroom','living']) {
-      await page.locator('[data-view="'+room+'"]').click()
-      await checkRoom(style,room)
-      report.combinations.push({style,room})
-      if (style==='natural') await shot(room+'-1440')
-    }
-  }
-  await page.locator('[data-view=living]').focus()
-  await page.keyboard.press('ArrowLeft')
-  await checkRoom('clay','bedroom')
-  await page.keyboard.press('Home')
-  await checkRoom('clay','living')
-  await page.locator('[data-style=clay]').click()
-  assert.equal(await page.locator('figcaption a').getAttribute('href'),'/?vista=planta&estilo=clay')
-  assert.equal(await page.locator('.caption a').getAttribute('href'),'/?vista=3d&ambiente=piloto&estilo=clay')
-  assert.equal(await page.locator('.plan-example').getAttribute('href'),'/unidades.html?nuevo=departamento&ejemplo=1')
-  await shot('arcilla')
-  await page.locator('figcaption a').click()
+  assert.equal(await examplePlan.getAttribute('href'),examplePath)
+  // El visor conserva la vista en planta para enlaces de muestra existentes.
+  await page.goto(root+'/?vista=planta')
+  await page.locator('[data-action="sample:natural"][aria-pressed=true]').waitFor()
+  await page.locator('[data-action="sample:clay"]').click()
   await page.locator('[data-action="sample:clay"][aria-pressed=true]').waitFor()
   report.selectedStyle=await page.locator('.catalogue [aria-pressed=true]').innerText()
   const viewer=async(frame,width,height,mode)=>{
@@ -177,7 +255,9 @@ try {
   const params=()=>new URL(page.url()).searchParams
   const pilot=params().get('s')
   assert.equal(params().get('vista'),'planta')
-  assert.equal(await page.locator('.property .kicker').getAttribute('href'),'/inicio.html#empezar')
+  // El visor sin unidad vuelve a la sala, nunca a subir un plano suelto.
+  assert.equal(await page.locator('.property .kicker').getAttribute('href'),'/unidades.html')
+  assert.equal((await page.locator('.property .kicker').innerText()).trim(),'Volver a la sala')
   await page.reload()
   await page.locator('[data-action="sample:clay"][aria-pressed=true]').waitFor()
   await page.locator('[data-action="lens:home"][aria-pressed=true]').waitFor()
@@ -186,18 +266,26 @@ try {
   await viewer(page,390,844,'visor')
   await viewer(page,320,568,'visor')
   await page.locator('.property h1 a').click()
-  await page.locator('#headline').waitFor()
+  await headline.waitFor()
   assert.equal(new URL(page.url()).pathname,'/inicio.html')
   await viewport(1440,900)
-  await page.locator('[data-view=kitchen]').click()
-  await page.locator('[data-style=olive]').click()
-  await checkRoom('olive','kitchen')
-  await page.locator('.visit').click()
-  await page.locator('[data-action="sample:olive"][aria-pressed=true]').waitFor()
+  await page.locator('.walkthrough').click()
   await page.locator('[data-action="lens:inside"][aria-pressed=true]').waitFor()
-  await viewer(page,1440,900,'cocina-oliva')
+  assert.equal(params().get('ambiente'),'ventana')
   const roomSelect=page.locator('select[name=visit-room]')
-  assert.equal(await roomSelect.inputValue(),'kitchen')
+  report.combinations=[]
+  for (const style of ['natural','clay','olive']) {
+    const button=page.locator('[data-action="sample:'+style+'"]')
+    if (style!=='natural') await button.click()
+    await page.locator('[data-action="sample:'+style+'"][aria-pressed=true]').waitFor()
+    for (const room of ['inside','bedroom','kitchen']) {
+      await roomSelect.selectOption(room)
+      assert.equal(await roomSelect.inputValue(),room)
+      assert.equal(await button.getAttribute('aria-pressed'),'true')
+      report.combinations.push({style,room})
+    }
+  }
+  await viewer(page,1440,900,'cocina-oliva')
   await page.locator('[data-action="visit:1"]').click()
   assert.equal(await roomSelect.inputValue(),'bedroom')
   await roomSelect.selectOption('bathroom')
@@ -212,43 +300,33 @@ try {
   assert.equal(await roomSelect.inputValue(),'bathroom')
   await viewport(1440,900)
   await page.locator('.property h1 a').click()
-  await page.locator('#headline').waitFor()
-  await page.goto(root+'/inicio.html')
-  await viewport(1440,900)
-  const piece = page.locator('.switch-piece')
-  for(const style of ['clay','olive','natural']){
-    await page.locator('[data-style="'+style+'"]').click()
-    await piece.click()
-    await page.locator('.shown[src*="swap-'+style+'.webp"]').waitFor()
-    await page.locator('.shown').evaluate(img=>img.decode())
-    assert.match(await page.locator('.visit').getAttribute('href'),/sofa=alternativo/)
-    assert.match(await piece.getAttribute('aria-label'),/185|190/)
-    assert.match(await page.locator('.lead p').innerText(),/IA/)
-    assert.doesNotMatch(await page.locator('.lead p').innerText(),/sofá/)
-    if(style!=='natural'){
-      await piece.click()
-      await page.locator('.shown[src*="pilot-'+style+'.webp"]').waitFor()
-    }
+  await headline.waitFor()
+  await page.goto(root+'/inicio.html#personalizar')
+  const checkCut=async value=>{
+    assert.equal(await slider.inputValue(),value)
+    assert.equal(await comparison.evaluate(el=>getComputedStyle(el).getPropertyValue('--cut').trim()),value+'%')
+    assert.deepEqual(await stops.evaluateAll(buttons=>buttons.map(b=>b.getAttribute('aria-pressed'))),
+      [String(value==='100'),String(value==='0')])
   }
-  await shot('sofa')
-  await page.locator('.visit').click()
+  await checkCut('42')
+  await comparison.scrollIntoViewIfNeeded()
+  await shot('como-funciona')
+  await page.locator('#personalizar [data-stop="100"]').click()
+  await checkCut('100')
+  await page.locator('#personalizar [data-stop="0"]').click()
+  await checkCut('0')
+  await slider.press('ArrowRight')
+  await checkCut('1')
+  await slider.fill('65.5')
+  await checkCut('65.5')
+  // El visor sigue admitiendo enlaces anteriores con un sofá alternativo.
+  await page.goto(root+'/?vista=3d&ambiente=piloto&sofa=alternativo')
   const canvas=page.locator('#stage canvas')
   const includes=sku=>page.waitForFunction(sku=>document.querySelector('#stage canvas')?.getAttribute('aria-description')?.includes(sku),sku)
   await includes('132851667')
   assert.equal(params().get('ambiente'),'piloto')
   await page.waitForTimeout(1400)
   await shot('galicia-3d')
-  await page.goto(root+'/inicio.html#personalizar')
-  await page.locator('[data-layout=empty]').click()
-  await page.locator('.walkthrough[href*="vacio=1"]').waitFor()
-  await page.keyboard.press('ArrowRight')
-  await page.locator('[data-layout=baseline][aria-pressed=true]').waitFor()
-  assert.equal(await page.locator('.walkthrough').getAttribute('href'),'/?vista=3d&ambiente=ventana')
-  await shot('como-funciona')
-  await page.locator('.switch-piece').click()
-  await page.locator('.example img[src*="baseline-swap-natural"][aria-hidden=false]').waitFor()
-  assert.match(await page.locator('figcaption a').getAttribute('href'),/sofa=alternativo$/)
-  await page.locator('.furnished[src*="swap.webp"]').evaluate(img=>img.decode())
   // Los enlaces a propuestas antiguas siguen admitiendo el escritorio en el visor.
   await page.goto(root+'/?vista=3d&ambiente=ventana&sofa=alternativo&escritorio=1')
   await includes('Escritorio')
@@ -265,23 +343,21 @@ try {
   await page.locator('[data-action=edit]').click()
   assert.equal(await page.locator('[name=work]').isChecked(),true)
   const logo=page.locator('header a.identity')
-  assert.equal(await logo.getAttribute('href'),'/inicio.html')
+  assert.equal(await logo.getAttribute('href'),'/ventas.html')
   await page.locator('[name=budget]').fill('3500000')
   await logo.click()
   await page.locator('#leave-viewer [value=stay]').click()
   assert.equal((await page.locator('[name=budget]').inputValue()).replace(/\D/g,''),'3500000')
   await logo.click()
   await page.locator('#leave-viewer [value=leave]').click()
-  await page.locator('#headline').waitFor()
-  report.personalization=['sofa','sin muebles','con HABITA','enlace previo con escritorio']
+  await page.locator('.sample input').waitFor()
+  assert.equal(page.url(),root+'/ventas.html')
+  report.personalization=['comparador','enlace previo con sofá','enlace previo con escritorio']
   await viewport(390,844)
   await page.goto(root+'/inicio.html')
-  await page.locator('[data-style=olive]').click()
-  await page.locator('.switch-piece').click()
-  await page.locator('[data-layout=baseline]').click()
-  await page.locator('.example img[src*="baseline-swap-olive"][aria-hidden=false]').waitFor()
-  await page.locator('.walkthrough[href$="estilo=olive&sofa=alternativo"]').click()
-  await includes('132851667')
+  await page.locator('.walkthrough').click()
+  await page.locator('[data-action="sample:natural"][aria-pressed=true]').waitFor()
+  assert.equal(params().get('ambiente'),'ventana')
   assert.equal(params().has('escritorio'),false)
   await page.goto(root+'/?vista=3d&ambiente=ventana&estilo=olive&sofa=alternativo&escritorio=1')
   await includes('132851667')
@@ -301,10 +377,10 @@ try {
   await page.reload()
   await page.locator('aside.review').waitFor()
   assert.equal(params().get('vista'),'cotizacion')
-  assert.equal(await logo.getAttribute('href'),'/inicio.html')
+  assert.equal(await logo.getAttribute('href'),'/ventas.html')
   report.links=['planta','estilo','ambiente','sofa','escritorio','salida con borrador','cotizacion']
   await page.goto(root+'/inicio.html#personalizar')
-  await page.locator('[data-layout=empty]').click()
+  await page.locator('[data-stop="100"]').click()
   await page.locator('.walkthrough[href*="vacio=1"]').click()
   await page.locator('[data-action="lens:vacant"][aria-pressed=true]').waitFor()
   assert.equal(await canvas.getAttribute('aria-description'),'Unidad sin amoblar')
@@ -329,6 +405,24 @@ try {
   await buyer.locator('[data-action=switch]').click()
   await page.locator('#vendor').waitFor()
   await shot('proveedor-390')
+  // El ejemplo abre el plano de archivo desde la portada.
+  await page.goto(root+'/inicio.html')
+  await examplePlan.click()
+  await page.locator('.plan-frame canvas').waitFor()
+  assert.equal(page.url(),root+examplePath)
+  assert.match(await page.locator('.step-hint').innerText(),/65 m²/)
+  report.routes=[new URL(projectPath,root).search,new URL(page.url()).search]
+  const legacy=['?nuevo=departamento','?rol=inversionista']
+  for (const old of legacy) {
+    await page.goto(root+'/unidades.html'+old)
+    await page.locator('[name=project]').waitFor()
+    assert.equal(params().get('nuevo'),'proyecto')
+    assert.equal(params().get('rol'),null)
+    assert.equal(await page.locator('[data-action="mode:floors"]').count(),1)
+    report.routes.push(old+' → '+new URL(page.url()).search)
+  }
+  // Vuelta a la sala y sus API reales para el proyecto de la inmobiliaria.
+  await page.unroute(root+'/**',archive)
   const created=await page.request.post(root+'/api/properties',{
     headers:{Origin:root},
     data:{type:'create',role:'inmobiliaria',project:'Mirador del Parque',district:'Las Condes',
@@ -346,7 +440,7 @@ try {
   assert.ok((await page.locator('.gallery-base').innerText()).includes('Planta de referencia'))
   await page.locator('[data-action=menu]').click()
   await page.locator('#unit-menu').waitFor()
-  assert.equal(await page.locator('a[href^="/ventas.html"]').count(),0)
+  assert.equal(await page.locator('.sales-list').getAttribute('href'),'/ventas.html?unidad='+unit.id)
   await page.keyboard.press('Escape')
   const library=page.locator('.property .kicker')
   assert.equal(await library.getAttribute('href'),'/unidades.html?proyecto='+unit.id)
@@ -360,14 +454,16 @@ try {
   assert.equal(await page.locator('[name=unit]').inputValue(),unit.unit)
   assert.equal(new URL(page.url()).searchParams.get('unidad'),unit.id)
   report.unitReturn=true
-  await page.goto(root+'/inicio.html#empezar')
-  report.routes=[]
-  for (const kind of ['proyecto','departamento']) {
-    await page.locator('.entry a[href$="'+kind+'"]').click()
-    await page.locator('[name=project]').waitFor()
-    assert.equal(params().get('nuevo'),kind)
-    report.routes.push(new URL(page.url()).search)
-    await page.goBack()
+  await page.goto(root+'/inicio.html#personalizar')
+  assert.equal(new URL(page.url()).pathname,'/inicio.html')
+  await page.goto(root+'/unidades.html?nuevo=proyecto')
+  await page.locator('[name=project]').waitFor()
+  assert.equal(params().get('nuevo'),'proyecto')
+  // En la sala real el servidor rechaza las rutas antiguas antes de cargar el HTML.
+  for (const old of legacy) {
+    await page.goto(root+'/unidades.html'+old)
+    assert.equal(page.url(),root+'/ventas.html')
+    report.routes.push(old+' → /ventas.html')
   }
   for(const row of [...report.home,...report.viewer]) assert.deepEqual(row.clipped,[],JSON.stringify(row))
   assert.deepEqual(report.errors,[])

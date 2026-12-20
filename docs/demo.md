@@ -1,12 +1,12 @@
 # HABITA en sala
 
-Con el servidor activo e internet, abre la [portada](http://127.0.0.1:4173/) en una sola ventana. Antes de presentar, revisa `pnpm ofertas`, `pnpm chat`, `pnpm logistica` y `pnpm direccion`. Elige una fecha objetivo según los calendarios que devuelvan las tiendas. Para ensayar los [carritos](carritos.md), `pnpm carritos` agrega productos en sesiones de invitado. Usa los valores de la sesión en pantalla.
+Ejecuta `pnpm visita` y abre la dirección local que imprime la terminal. Antes de presentar, revisa `pnpm ofertas`, `pnpm chat`, `pnpm logistica` y `pnpm direccion`. Elige una fecha objetivo según los calendarios que devuelvan las tiendas. Para ensayar los [carritos](carritos.md), `pnpm carritos` agrega productos en sesiones de invitado. Usa los valores de la sesión en pantalla.
 
 ## Personaliza una unidad en la visita
 
 «En la sala de ventas, una compradora pregunta si puede trabajar desde casa y amoblar todo por dos millones y medio. Probémoslo sobre el plano que está mirando».
 
-1. En la portada, elige la unidad o deja **Olivo 604 · Ejemplo**. Invita al jurado a cambiar el texto y pulsa **Diseñar en 3D**.
+1. En la portada, pulsa **Usar plano de ejemplo**. Se abre Arrayán 604 amoblado. Pulsa **Hablar con HABITA** y pide un puesto de trabajo dentro del presupuesto.
 2. Muestra la distribución, el total de productos y la diferencia frente al tope. Si el pedido excede el presupuesto, ajusta una condición con el comprador. Confirma el diseño.
 3. Recorre la unidad. Deja que el jurado elija qué pieza cambiaría.
 4. Desde **Pedidos**, despliega una tienda, pulsa **Cambiar** junto a una pieza y elige **Excluir de mi propuesta**. La decisión solo afecta a esa propuesta y comuna. Revisa la alternativa antes de aceptarla.
@@ -17,7 +17,7 @@ Antes de presentar, crea una propuesta con el refrigerador Mademsa 242 L y la la
 
 ## Un plano y un atraso en menos de un minuto
 
-1. Abre el [plano de 65 m²](http://127.0.0.1:4173/unidades.html?nuevo=departamento&ejemplo=1). Muestra **Muros** y elige el dormitorio principal. Pulsa **Revisar unidad → Guardar y abrir en 3D**.
+1. Desde **Cargar proyecto**, elige el ejemplo del editor. Revisa los muros y la distribución antes de guardar el proyecto y abrir una unidad.
 2. Alterna **Sin muebles** y **Amoblado**. Entra al living y pulsa **Conversar**. Elige la pregunta sobre la cama. La fecha sugerida en una unidad nueva deja seis días desde hoy y se puede sustituir por otra.
 3. Lee el plazo que elegiste y las fechas reales de la tienda. Si hay una alternativa, señala el precio, las medidas y el alcance de la entrega antes de pulsar **Crear propuesta**. En la prueba del 15 de diciembre para Ñuñoa, la cama alternativa llegó a figurar siete días antes y medía diez centímetros menos de largo. El calendario puede cambiar. Al consultar después de las 16:00, ambas fechas pasaron al 26. Muestra el aviso de atraso. Solo si el comprador acepta considerar otro plazo, prueba la nueva fecha en el borrador. La fecha comunal requiere confirmación en el domicilio.
 4. Si el comercio no publica una fecha, muestra el estado pendiente. Para probar una segunda incidencia abre **Pedidos → Cambiar** y excluye un producto para esa comuna. Aclara que esta decisión afecta a la propuesta y no altera el stock del comercio.
@@ -26,8 +26,7 @@ Si la tienda sigue respondiendo al cerrar la presentación, muestra los producto
 
 ## Hasta tres minutos
 
-- Vuelve a la portada. Abre **Subir plano → Cargar un proyecto** y genera cuatro departamentos por piso del tercero al octavo. Revisa las 24 unidades antes de guardar. En **Subir plano → Agregar un departamento**, muestra la carga individual. En la portada, elige una de las unidades, escribe las preferencias del comprador y pulsa **Diseñar en 3D**. Cada unidad conserva su trazado. Las que no tienen trazado usan Olivo 604 como referencia. Consulta [Unidades](unidades.md).
-- Para el ensayo independiente de proveedor, la ruta `/?s=CODIGO&proveedor` comparte la sesión con el comprador. El flujo habitual se resuelve en Pedidos.
+- Abre **Proyectos → Cargar proyecto** y genera cuatro departamentos por piso del tercero al octavo. Revisa las 24 unidades antes de guardar. En el proyecto, pulsa **Agregar unidad** para ampliar el edificio. Consulta [Proyectos y departamentos](unidades.md).
 - Antes de preparar los pedidos, invita al jurado a elegir entre los [ocho estilos](estilos.md). En **Conversar**, prueba «Compara Japandi y Nórdico». En **Preferencias** cambia la prioridad a **Cercanía y estilo** y revisa qué piezas y referencias locales cambian.
 - En Pedidos, pulsa **Cambiar → Excluir de mi propuesta** si el cliente descarta el sofá para esa comuna. Compara en 3D el sustituto y su precio. Pulsa **Aceptar cambio** si está de acuerdo. Si no cabe en el presupuesto, revisa las piezas protegidas y las alternativas.
 - Compara **Antes y después**. Recorre el dormitorio y toca un velador. Comprueba que se cotizan dos unidades. Muestra la foto y el acabado en la ficha comercial.

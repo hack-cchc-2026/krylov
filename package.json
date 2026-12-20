@@ -8,10 +8,14 @@
   },
   "packageManager": "pnpm@11.25.0",
   "scripts": {
+    "catalogo:inventario": "node market/inventory.js",
+    "visita:recintos": "node tests/room-showcase.js",
+    "test:recintos": "node --test tests/room-*.test.js tests/geometry.test.js && node tests/room-furniture-ui.js",
     "catalogo:ofertas": "node market/check-expanded.js",
     "catalogo:agente": "node tests/discovery-ui.js",
     "catalogo:domicilio": "node tests/discovery-live.js",
     "catalogo:carritos": "node tests/grouped-carts-live.js",
+    "enlace": "node features/listing/serve.js",
     "tiendas:domicilio": "node tests/guest-shops-live.js",
     "sin-cuenta": "node tests/store-check-live.js",
     "tiendas": "node tests/guest-live.js",
@@ -21,6 +25,7 @@
     "ventas": "node tests/sales-ui.js",
     "encargo": "node tests/brief-ui.js",
     "unidades": "node tests/unidades.js",
+    "test:proyectos": "node tests/unidades.js && node tests/project-cover-ui.js && node tests/unit-thumbnail-ui.js && node tests/project-files-ui.js",
     "planos": "node tests/plan-ui.js",
     "domicilio": "node tests/destination-ui.js",
     "direccion": "node tests/address-live.js",
@@ -41,6 +46,9 @@
     "pedidos": "node tests/orders.js",
     "ofertas": "node market/check.js",
     "start": "node --env-file-if-exists=.env server.js",
+    "visita": "node --env-file-if-exists=.env server.js --visita",
+    "test:visita": "node tests/visita-ui.js",
+    "test:movilidad": "node tests/mobility-ui.js",
     "test": "node --test tests/*.test.js",
     "rehearse": "node tests/rehearse.js",
     "jury": "node tests/jury.js",
@@ -48,14 +56,17 @@
     "walk": "node tests/walk.js",
     "fluidez": "node tests/performance.js",
     "explore": "node tests/explore.js",
-    "record": "node tests/record.js"
+    "record": "node tests/record.js",
+    "test:muebles": "node tests/furniture-ui.js",
+    "test:foto": "node tests/photo-ui.js",
+    "test:enlace": "node tests/listing-ui.js"
   },
   "dependencies": {
     "@fontsource-variable/instrument-sans": "5.3.1",
+    "onnxruntime-node": "1.23.2",
+    "pdfjs-dist": "6.5.438",
     "playwright-core": "1.56.1",
+    "sharp": "0.34.4",
     "three": "0.180.0"
-  },
-  "devDependencies": {
-    "sharp": "0.34.4"
   }
 }

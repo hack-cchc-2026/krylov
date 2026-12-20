@@ -7,6 +7,7 @@ import {createMarketStore} from '../market/store.js'
 import {listings} from '../market/catalog.js'
 import {products,stores,expanded} from '../market/shops.js'
 import {marketStyles} from '../public/styles.js'
+import {ownFurniture} from '../public/catalog-finder.js'
 import {discover,rankDelivery,discoveryRecord} from '../market/discovery.js'
 import {catalogIntent,catalogAdvice,catalogFollowUp} from '../agent/catalog.js'
 import {parse} from '../agent/local.js'
@@ -31,6 +32,23 @@ function shipping(p,cost=2500){
     tariffBasis:'district',stockVerified:true,addressMatched:true,checkedAt:new Date().toISOString(),
     expiresAt:new Date(Date.now()+30000).toISOString()}
 }
+
+test('la ficha propia usa el nombre y las medidas de la propuesta sin ofrecerla a las tiendas',()=>{
+  const s=state(),commercial=guestOptions(s)
+  const original={width:47,depth:47,height:87}
+  const model=s.settings.photoModel={name:'Silla de madera',target:'Silla'}
+  assert.match(ownFurniture(model,original),/47 × 47 × 87 cm/)
+  model.name='Silla de José & Lucía'
+  model.transform={...original,width:53.5}
+  const card=ownFurniture(model,original)
+  assert.match(card,/data-action="focusPhoto"/)
+  assert.match(card,/Silla de José &amp; Lucía/)
+  assert.match(card,/53,5 × 47 × 87 cm/)
+  assert.doesNotMatch(card,/guestSku|\$|<input/)
+  assert.match(ownFurniture(model),/Ajustar/)
+  assert.deepEqual(guestOptions(s),commercial)
+  assert.throws(()=>guestRequest(s,{skus:['photoModel'],address,shareAddress:true}),{status:400})
+})
 
 test('los doce comercios ofrecen varias referencias con ficha, precio y medidas trazables',()=>{
   assert.equal(new Set(products.map(p=>p.sku)).size,products.length)

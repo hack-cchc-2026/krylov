@@ -12,13 +12,14 @@ Desde una copia limpia ejecuta `pnpm install --frozen-lockfile` con Node 24 y pn
 | `pnpm uf` | Comprueba el valor del SII, la entrada en UF y el tope guardado en pesos. |
 | `pnpm nitidez` | Mide los búferes de imagen y los intervalos de presentación en movimiento a escalas 1× y 2×. Compara el primer cuadro del gesto con la imagen en reposo en planta, interior y baño. |
 | `pnpm cambios` | Cronometra la aplicación de estilos y productos con las propuestas recibidas. Separa la preparación de las mallas del primer dibujo. |
-| `pnpm sol` | Recorre la portada, el armado y el visor, verifica seis tamaños, cambios de hora y la orientación al editar y reabrir el plano de 65 m². |
-| `pnpm sol:unidades` | Prueba la búsqueda local, las coordenadas, la brújula y la orientación individual y en varias plantas. |
+| `pnpm sol` | Recorre la portada, el armado y el visor, verifica ocho tamaños, cambios de hora y la orientación al editar y reabrir el plano de 65 m². |
+| `pnpm sol:unidades` | Prueba el mapa, el GPS emulado, las coordenadas, la brújula, la terraza, la comparación estacional y las ediciones individuales y por grupo. |
 | `pnpm sol:3d` | Mide el movimiento de la luz y comprueba los renders de la referencia y de una planta importada. Ejecutar sin otras pruebas gráficas en paralelo. |
-| `pnpm portada` | Comprueba la portada, los estilos de entrada, la navegación al visor y los accesos a las unidades en escritorio y móvil. Guarda capturas en `evidence/portada/`. |
+| `pnpm portada` | Comprueba la película de Inicio en 4K y Full HD, las medidas, la búsqueda por tienda, los estilos del visor y los accesos a las unidades. Guarda capturas en `evidence/portada/`. |
 | `pnpm experiencia` | Comprueba los formularios y el acceso a la cotización en trece tamaños de pantalla con un catálogo local. Compara los subtotales y enlaces, prueba las tiendas desplegables y comprueba la restauración de la vista al imprimir. |
-| `pnpm unidades` | Crea un portafolio temporal, prueba la carga por pisos y CSV, un departamento de inversionista, el plano local y la independencia de las propuestas. Guarda capturas en `evidence/unidades/`. |
-| `pnpm planos` | Carga una planta de 65 m². Comprueba correcciones de muro, escala, asignación de dormitorio, recintos, estilos y carga por pisos. Con `CHECK_LOGISTICS=1` prueba una fecha real por comuna y el borrador de la sustitución. |
+| `pnpm test:proyectos` | Ejecuta `tests/unidades.js`, `tests/project-cover-ui.js` y `tests/unit-thumbnail-ui.js`. Comprueba el asistente, el cambio y la eliminación de fotos, la maqueta predeterminada y las vistas 3D vacías y con diseños guardados. |
+| `pnpm unidades` | Prueba las dos formas de carga, la asignación de planos por tipología, las correcciones de unidades, los filtros y el regreso desde el visor en una sala temporal. Guarda capturas en `evidence/unidades/`. |
+| `pnpm planos` | Carga una planta de 65 m². Comprueba correcciones de muro, escala, asignación de dormitorio, recintos, estilos, carga por pisos, recortes, páginas de PDF y réplicas. Con `CHECK_LOGISTICS=1` prueba una fecha real por comuna y el borrador de la sustitución. |
 | `pnpm domicilio` | Prueba el formulario de ubicación con un punto público, GPS emulado y el rechazo de coordenadas fuera de la comuna antes de consultar el comercio. |
 | `pnpm logistica` | Consulta en línea la entrega de una cama Rosen para Ñuñoa y el refrigerador Mademsa en la sede municipal. Compara Pedidos y Conversar, prueba el cambio si hay una alternativa a tiempo y revisa el ancho móvil. La consulta de Mademsa usa un carrito temporal. Guarda capturas y `consulta.json` en `evidence/logistica/`. |
 | `pnpm direccion` | Ubica Av. Irarrázaval 3550 en el mapa y prueba cuatro modelos con entrega a domicilio. Verifica la primera fecha común, compara en 3D y cambia de refrigerador en una sesión aislada. Con `RECORD=1` guarda un video. |

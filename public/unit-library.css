@@ -16,7 +16,6 @@ main:has(.unit-library) {width:100%;margin:0}
 .property-title select {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;font-size:16px}
 .property-title:focus-within {outline:2px solid var(--copper);outline-offset:4px}
 .property-title:has(select):hover {color:var(--copper)}
-.unit-design {margin-top:clamp(12px,2.6vh,30px)}
 /* La maqueta se presenta sobre el papel, sin un panel que corte la planta. */
 .portfolio-list .property-card {margin:0;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:clamp(32px,5.6vw,124px)}
 .portfolio-list .unit-illustration {border-radius:10px;gap:6px}
@@ -30,9 +29,6 @@ main:has(.unit-library) {width:100%;margin:0}
 .portfolio-list .property-summary {max-width:610px}
 .portfolio-list .property-summary .unit-location {margin:0 0 11px;font-size:clamp(15px,1.18vw,22px);font-weight:500}
 .portfolio-list .unit-location {flex-wrap:wrap}
-.portfolio-list .sales-link {margin-left:auto;gap:6px;font-size:clamp(13px,1.05vw,18px);color:var(--ink);min-height:30px}
-.portfolio-list .sales-link:hover {color:var(--copper)}
-.portfolio-list .sales-link svg {width:1em;height:1em}
 .portfolio-list .property-summary h1 {font-size:clamp(39px,4vw,80px);letter-spacing:-.047em}
 .portfolio-list .property-summary dl {
   display:flex;align-items:stretch;flex-wrap:wrap;gap:20px 0;
@@ -60,7 +56,6 @@ main:has(.unit-library) {width:100%;margin:0}
 }
 @media(max-width:720px) {
   .library-content {padding-block:19px}
-  .unit-design {margin-top:5px}
 }
 @media(max-width:700px) {
   .portfolio-list .property-card {gap:10px}
@@ -153,3 +148,63 @@ main:has(.unit-library) {width:100%;margin:0}
 @media(prefers-reduced-motion:reduce){
   .create-path:hover h2 svg {transform:none}
 }
+
+/* Resumen de edificios y acceso directo al plano de cada proyecto. */
+.library-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:clamp(22px,3vw,44px)}
+.library-heading h1 {font-size:clamp(36px,4.15vw,80px)}
+.library-heading .add-project {border-radius:var(--pill);padding:.87em 1.35em;color:var(--paper);background:var(--ink);flex:none;font-size:clamp(14px,1.07vw,20px);font-weight:570}
+.library-heading .add-project:hover {background:#2b5144}
+.project-search {position:relative;display:flex;align-items:center;max-width:480px;margin:0 0 24px}
+.project-search svg {position:absolute;left:14px;color:var(--muted)}
+.project-search input {padding-left:44px}
+.project-grid {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,360px),1fr));gap:clamp(18px,2vw,40px)}
+.project-grid:has(.project-tile:nth-child(2):last-child) {grid-template-columns:repeat(2,minmax(0,1fr))}
+.project-tile {
+  --inset:clamp(20px,1.85vw,38px);position:relative;overflow:hidden;
+  border:1px solid #20382d20;border-radius:18px;background:#fffefa;scroll-margin-block:24px
+}
+.project-tile .tile-body {display:flex;flex-direction:column;align-items:stretch;gap:0;justify-content:flex-start;text-align:left;height:100%;color:var(--ink)}
+.project-tile .unit-illustration {height:clamp(220px,22vw,370px);border-radius:0;grid-template-rows:1fr;gap:0;align-items:center;position:relative;padding:20px}
+.project-tile .unit-illustration>img,.project-tile .unit-illustration>svg {height:100%;min-height:0;max-width:100%;transition:transform .35s}
+.project-tile .unit-illustration img {object-fit:contain;width:100%}
+.project-tile .unit-illustration figcaption {display:none}
+.project-tile .tile-text {padding:var(--inset) var(--inset) 0;flex:1}
+.project-tile h2 {font-size:clamp(28px,2.5vw,50px);line-height:1.1;margin-block:.2em .32em;overflow-wrap:anywhere}
+.project-tile p {font-size:clamp(14px,1.06vw,20px);font-weight:480;color:var(--muted)}
+.project-tile p:first-child {color:var(--copper);font-size:clamp(11px,.89vw,17px);letter-spacing:.12em;font-weight:645;text-transform:uppercase}
+.project-tile .tile-open,.project-tile .tile-manage {display:flex;align-items:center;gap:.56em;font-weight:590;font-size:clamp(14px,1vw,19px);min-height:50px}
+.project-tile .tile-open {margin:var(--inset) var(--inset) 6px;padding-block:16px;border-top:1px solid var(--line)}
+.project-tile .tile-open svg {transition:transform .2s}
+.project-tile .tile-manage {position:absolute;bottom:6px;right:var(--inset);padding-block:16px;color:var(--muted);font-weight:495}
+.project-tile a:focus-visible {outline-offset:-4px}
+.project-tile .tile-manage:hover {color:var(--copper)}
+.project-units .view-caption {color:var(--muted)}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+  .tile-body:hover figure>img,.tile-body:hover figure>svg {transform:scale(1.045)}
+  .tile-body:hover .tile-open svg {transform:translateX(4px)}
+}
+@media(max-width:740px){
+  .library-heading h1 {font-size:clamp(24px,6.45vw,38px)}
+  .library-heading .add-project {font-size:13px;gap:.35em;padding:.84em 1em}
+  .library-heading .add-project svg {width:16px;height:16px}
+  .project-grid,.project-grid:has(.project-tile:nth-child(2):last-child) {grid-template-columns:1fr;gap:16px}
+  .project-tile {--inset:16px;border-radius:14px}
+  .project-tile .tile-body {display:grid;grid-template-columns:40% 1fr;align-items:center;padding-top:14px}
+  .project-tile .unit-illustration {height:122px;border-radius:10px;margin-left:14px;padding:6px}
+  .project-tile .tile-text {padding:0 10px 0 14px}
+  .project-tile h2 {font-size:24px}
+  .project-tile p {font-size:13px;line-height:1.5}
+  .project-tile .tile-open {grid-column:1/-1;margin:14px var(--inset) 0}
+  .project-tile .tile-manage {bottom:0}
+}
+@media(max-width:370px){
+  .library-heading .add-project {font-size:12px;padding-inline:.82em}
+  .library-heading .add-project svg {display:none}
+}
+.project-units .row strong a:has(.view-caption) {display:inline-grid;gap:2px;justify-items:start;line-height:1.3}
+.project-units .row strong a:has(.view-caption) span {display:flex;align-items:center;gap:5px}
+.project-units .row strong a:hover .view-caption {text-decoration:underline;text-underline-offset:2px}
+.project-model .unit-tower {display:block;position:relative}
+.unit-tower .unit-illustration {position:absolute;inset:0;grid-template-rows:1fr;background:none;padding:0 5%}
+.unit-tower unit-thumbnail {height:100%}
+.portfolio-list .unit-location .seal-mini {font-size:13px}

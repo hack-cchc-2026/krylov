@@ -1,7 +1,30 @@
 import { footprint } from './contact.js'
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { mergeStatic } from './mesh-runtime.js'
+
+// RoundedBoxGeometry expande los triángulos de BoxGeometry antes de redondear
+// sus aristas. Recuperamos los índices por cara, sin soldar costuras de normales
+// o de textura ni redondear las coordenadas para comparar vértices.
+const panels = new Map()
+export function roundedPanel(w,h,d,segments,radius) {
+  if (!panels.has(segments)) {
+    const n=segments*2+1
+    const {index,attributes}=new T.BoxGeometry(1,1,1,n,n,n)
+    const source=new Uint32Array(attributes.position.count)
+    for(let i=0;i<index.count;i++)source[index.getX(i)]=i
+    panels.set(segments,{index,source})
+  }
+  const {index,source}=panels.get(segments)
+  const box=new RoundedBoxGeometry(w,h,d,segments,radius)
+  const compact=new T.BufferGeometry().setIndex(index)
+  for (const [name,attr] of Object.entries(box.attributes)) {
+    const data=new T.BufferAttribute(new Float32Array(source.length*attr.itemSize),attr.itemSize)
+    for(let i=0;i<source.length;i++)data.copyAt(i,attr,source[i])
+    compact.setAttribute(name,data)
+  }
+  return compact
+}
 
 // El olivo comparte modelado en la unidad piloto y en planos importados.
 export function oliveTree({ base, mesh, round, material, paint, random }) {
@@ -289,12 +312,14 @@ export function tabletop(dining) {
     const values = new Float32Array(position.count * 3)
     for (let i=0; i<position.count; i++) {
       const scale = (.78 + .22 * geometry.attributes.normal.getY(i)) * (geometry.attributes.tint?.getX(i) ?? 1)
-      values.set([tint.r*scale,tint.g*scale,tint.b*scale],3*i)
+      values[3*i]=tint.r*scale
+      values[3*i+1]=tint.g*scale
+      values[3*i+2]=tint.b*scale
     }
     geometry.deleteAttribute('tint')
     geometry.setAttribute('color',new T.BufferAttribute(values,3))
     geometry.rotateY(angle).translate(x,y,z)
-    bodies.push(geometry.index ? geometry.toNonIndexed() : geometry)
+    bodies.push(geometry)
   }
   function pottery(points, color, x, y, z) {
     // Surcos del torno y pequeñas variaciones en el esmalte.
@@ -361,7 +386,7 @@ export function tabletop(dining) {
     ]
     for (const [x,z,y,w,d,a,color] of books) {
       const cover = (width,height,depth,tint,dy,dz=0) => {
-        const shape = new RoundedBoxGeometry(width,height,depth,1,.0014)
+        const shape = roundedPanel(width,height,depth,1,.0014)
         add(shape,tint,x+dz*Math.sin(a),y+dy,z+dz*Math.cos(a),a)
       }
       for(const dy of [.0015,.0335]) cover(w,.003,d,color,dy)
@@ -414,7 +439,7 @@ export function tabletop(dining) {
       add(new T.CylinderGeometry(.0011,.0016,.012,6).rotateZ(.25),0x4d371e,x,y+.032,z,k)
     }
   }
-  const mesh = new T.Mesh(mergeGeometries(bodies),new T.MeshStandardMaterial({vertexColors:true,roughness:.56}))
+  const mesh = new T.Mesh(mergeStatic(bodies),new T.MeshStandardMaterial({vertexColors:true,roughness:.56}))
   // Mismo acabado del plano de detalle. Al alejar la cámara el filtro
   // reduce las frecuencias menores que un píxel para evitar parpadeos.
   if (!dining) mesh.material.onBeforeCompile=shader=>{

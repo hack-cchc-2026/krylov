@@ -67,7 +67,9 @@ try {
   assert.equal(await action('reset').count(),0)
   assert.equal(await menu.locator('a[href="/inicio.html"]').innerText(),'Inicio')
   assert.equal(await menu.locator('a[href="/inicio.html#empezar"]').count(),0)
-  assert.equal(await page.locator('.property .kicker').getAttribute('href'),'/inicio.html#empezar')
+  // Sin unidad, la salida lleva a la sala y nunca a subir un plano suelto.
+  assert.equal(await page.locator('.property .kicker').getAttribute('href'),'/unidades.html')
+  assert.equal(await page.locator('.property .kicker').innerText(),'Volver a la sala')
   assert.equal(await menu.locator('a[href^="/unidades.html"]').count(),0)
   await menu.locator('summary').focus()
   await keyboard('ArrowRight')

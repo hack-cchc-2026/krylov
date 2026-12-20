@@ -81,10 +81,21 @@ async function selectOption(field,text,partial=false) {
 }
 
 export async function rosen(page,lines,district,report,{inspectOnly=false}={}) {
-  // El catálogo solo tiene camas en Rosen. El calendario del producto es
-  // informativo y solo sirve para una pieza enviada a la comuna indicada.
-  const [item]=lines
-  if(lines.length!==1 || item.qty!==1) throw new Error('Revisar cantidades con Rosen')
+  const single=lines.length===1 && lines[0].qty===1
+  if(!lines.length || inspectOnly && !single || new Set(lines.map(l=>l.sku)).size!==lines.length ||
+      lines.some(l=>!Number.isSafeInteger(l.qty) || l.qty<1 || l.qty>50))
+    throw new Error('Revisar cantidades con Rosen')
+  let localized=true
+  for(const item of lines) {
+    const matched=await rosenProduct(page,item,district,report,inspectOnly,single)
+    localized=localized && matched
+  }
+  if(inspectOnly)return
+  await navigate(page,carts['Rosen Chile'])
+  return readRosenCart(page,lines,localized)
+}
+
+async function rosenProduct(page,item,district,report,inspectOnly,single) {
   // En modo consulta esperamos la actualización del selector y del calendario
   // en la ficha abierta. Una pestaña con carga alta puede tardar en repintar.
   const wait=inspectOnly?12000:undefined
@@ -118,7 +129,8 @@ export async function rosen(page,lines,district,report,{inspectOnly=false}={}) {
     await navigate(page,item.url)
     await ready()
   }
-  if(localized){
+  // El calendario de una pieza no confirma la entrega del conjunto.
+  if(localized && single){
     try{
       const open=page.locator('#delivery-trigger:visible').first()
       await open.click({timeout:wait ?? 6000})
@@ -137,20 +149,32 @@ export async function rosen(page,lines,district,report,{inspectOnly=false}={}) {
   const add=page.locator('form[action*="/checkout/cart/add"] #product-addtocart-button:visible').first()
   if(!await hasCode() || await page.locator('#qty:visible').first().inputValue()!=='1')
     throw new Error('Stock sin confirmar')
-  if(inspectOnly) return
+  if(inspectOnly)return localized
+  for(let i=1;i<item.qty;i++) {
+    await page.locator('button.qty-add:visible').first().click()
+    if(Number(await page.locator('#qty:visible').first().inputValue())!==i+1)
+      throw new Error('Cantidad no disponible para '+item.sku)
+  }
   await add.click()
   await page.getByText(/Agregaste /i).filter({visible:true}).first().waitFor({timeout:16000})
   report(item.sku,{status:'added'})
-  await navigate(page,carts['Rosen Chile'])
-  return readRosenCart(page,item,localized)
+  return localized
 }
 
-export async function readRosenCart(page,item,localized=true) {
+export async function readRosenCart(page,lines,localized=true) {
   const input=page.locator('input.qty:visible[id^="cart-"]')
   await input.first().waitFor()
   const quantities={}
-  if(await input.count()===1 && await page.locator('a.product-item-photo:visible').evaluateAll((links,url)=>links.some(a=>a.href===url),item.url))
-    quantities[item.sku]=Number(await input.first().inputValue())
+  // La tienda puede reordenar la cesta. Cotejar la URL y el contador de la
+  // misma fila, sin asignar por el orden en que se añadieron las camas.
+  const rows=await input.evaluateAll(fields=>fields.map(field=>({
+    url:field.closest('tr')?.querySelector('a.product-item-photo')?.href,
+    qty:Number(field.value)
+  })))
+  if(rows.length===lines.length)for(const line of lines) {
+    const matches=rows.filter(row=>row.url===line.url)
+    if(matches.length===1)quantities[line.sku]=matches[0].qty
+  }
   // El título del resumen aparece mientras el subtotal todavía se está calculando.
   await page.waitForFunction(()=>/\nSubtotal\s*\$[\d.]+/.test(document.body.innerText),null,{timeout:8500}).catch(()=>{})
   const subtotal=amount((await page.locator('body').innerText()).match(/\nSubtotal\s*(\$[\d.]+)/)?.[1])

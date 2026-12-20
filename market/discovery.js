@@ -70,7 +70,7 @@ export function discover(state,input={}){
     if(!parts.every(part=>description.includes(part)))continue
     if(item.status==='excluded' || state.excluded?.includes(item.sku)){counts.excluded++;continue}
     if(['width','height','depth'].some(axis=>query[axis] && !(item[axis]>0 && item[axis]<=query[axis]))){counts.size++;continue}
-    const qty=guestUnits(item),subtotal=item.price*qty
+    const qty=line?.qty ?? guestUnits(item),subtotal=item.price*qty
     const total=extra?null:quote.total-line.subtotal+subtotal
     if(query.cap && subtotal>query.cap || !extra && total>settings.budget){counts.price++;continue}
     const match=assess([{...item,styles:raw.styles || []}],{...settings,style},state.today)[0]
@@ -82,11 +82,13 @@ export function discover(state,input={}){
       // plano cargado. La disponibilidad se comprueba después con la tienda.
       const trial={...settings,choices:{...settings.choices,[item.kind]:item.sku}}
       const catalog=state.catalog.filter(p=>p.sku!==item.sku).concat({...match,status:'listed'})
-      if(!evaluate(trial,catalog,state.unit?.geometry,true).feasible){counts.size++;continue}
+      const fixed=state.unit?.geometry && {placements:state.basePlacements ?? state.placements,
+        missing:state.missing ?? [],kitchen:state.kitchen}
+      if(!evaluate(trial,catalog,state.unit?.geometry,true,fixed).feasible){counts.size++;continue}
     }
     const {name,sku,kind,price,width,height,depth,image,finish,url,supplier,seller,checkedAt}=item
     candidates.push({name,sku,kind,price,width,height,depth,image,finish,url,supplier,seller:seller || supplier,
-      checkedAt,qty,compatible,inProposal,canCompare:!inProposal && !extra,total,
+      checkedAt,qty,subtotal,compatible,inProposal,canCompare:!inProposal && !extra,total,
       rank:compatible?match.styleRank:5,local:match.local.level})
   }
   candidates.sort((a,b)=>(query.sort==='price'?a.price*a.qty-b.price*b.qty:0) ||

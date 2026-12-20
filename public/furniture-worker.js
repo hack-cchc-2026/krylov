@@ -21,7 +21,9 @@ function prepare(item) {
       buffers.push(attribute.array.buffer)
     }
     part.accents=geometry.userData.accents
-    for(const {dye} of part.accents || [])buffers.push(dye.buffer)
+    // Dos camas con las mismas medidas comparten los tintes del cubrecama.
+    // Copiarlos evita separar el buffer que la plantilla aún necesita.
+    if(part.name!=='cloth')for(const {dye} of part.accents || [])buffers.push(dye.buffer)
     if (material.map && !sent.has(material)) {
       sent.add(material)
       part.pixels=material.map.image
@@ -38,3 +40,6 @@ self.onmessage=({data})=>{
   self.postMessage(null)
   self.close()
 }
+// El módulo espera la importación de Three.js. Recibir pedidos solo cuando
+// el controlador de mensajes ya esté instalado.
+self.postMessage({ready:true})

@@ -27,6 +27,7 @@
     position:static; background:transparent;
   }
   .market-brief .acknowledge { margin-inline:var(--pad-edit); }
+  .market-brief .draft-deadline:not([hidden]) { display:block; margin-bottom:6px; font-size:12px; line-height:1.3; color:var(--rust); }
   .market-brief .submit-row:not(:has(.preview-price))::before { content:""; display:block; height:31px; }
   .market-brief .preview-price {
     border:0; font-size:12px; line-height:1.38; font-weight:600; padding:0 0 6px;
@@ -95,6 +96,24 @@
   .chat-log .reply { padding-right:8px; }
   .chat-log small { display:block; font-size:10.5px; margin-top:4px; color:var(--muted); }
   .chat-log .warning { padding:7px; border-radius:4px; }
+  .chat-options h3 { margin:14px 0 8px; font-size:15px; }
+  .chat-options button {
+    width:100%; padding:10px 8px; gap:10px; text-align:left; border-radius:8px;
+    font-size:13px; line-height:1.3; border:1px solid var(--rule); margin-bottom:5px;
+  }
+  .chat-options button[aria-pressed=true] { background:#e9f1eb; border-color:#9eb9aa; }
+  .chat-options button:hover { border-color:#174e42; }
+  .chat-options b { flex:none; text-align:center; width:24px; line-height:24px; border-radius:50%; background:#174e42; color:white; }
+  .chat-options span { flex:1; overflow-wrap:anywhere; }
+  .chat-options small { display:block; color:var(--muted); font-weight:500; font-size:11px; margin-top:3px; }
+  .chat-options strong { color:#174e42; font-size:11px; }
+  .catalog-estimate { margin-top:12px; border-radius:10px; background:#eff3eb; padding:14px; color:#194837; font-size:13px; }
+  .catalog-estimate small { display:block; font-size:11px; }
+  .catalog-estimate > div { margin:5px 0; font-variant-numeric:tabular-nums; }
+  .catalog-estimate > div b { font-weight:650; font-size:22px; }
+  .catalog-estimate details { margin:10px 0 0; padding:7px 0 0; border-top:1px solid #24493724; }
+  .catalog-estimate details div { display:flex; justify-content:space-between; gap:10px; font-size:12px; padding:6px 0; }
+  .catalog-estimate + .chat-log { max-height:165px; }
   .edit .chat-note { margin:8px 0 0; color:var(--muted); font-size:12px; }
 }
 @media screen and (max-height:799px), screen and (max-width:759px) {
@@ -141,4 +160,353 @@
 @media screen and (max-width:759px) and (max-height:780px) {
   aside.edit:has(.conversation) { max-height:min(calc(100dvh - 63px), max(465px,79dvh)); }
   body.with-panel:has(.conversation) #stage { bottom:min(calc(100dvh - 63px), max(465px,79dvh)); }
+}
+
+.model-sweep {
+  position:fixed; overflow:hidden; pointer-events:none; user-select:none; contain:strict;
+}
+.model-sweep canvas { position:absolute; inset:0; width:100%; height:100% }
+.sweep-line {
+  position:absolute; inset:0; border-left:2px solid #fffef5;
+  background:linear-gradient(90deg,#fffff82b,transparent 44px);
+  filter:drop-shadow(0 1px 5px #0a211944); will-change:transform;
+}
+.sweep-line .handle {
+  position:absolute; top:50%; left:-1px; transform:translate(-50%,-50%);
+  display:grid; place-items:center; width:36px; height:36px; background:#fffef8; color:#13483d;
+  border-radius:50%; box-shadow:0 2px 14px #071f1836; pointer-events:none;
+}
+.sweep-line svg { width:19px; height:19px }
+#voice-step {
+  position:absolute; right:0; bottom:calc(100% + 9px); border:1px solid #ffffff4d;
+  padding:7px 14px; border-radius:22px; background:#123b34df; backdrop-filter:blur(12px);
+  box-shadow:0 3px 12px #0a2f2426; color:#f9fff2; font-weight:580; font-size:13px;
+}
+#voice:has(#voice-step:not(:empty)) #voice-result { display:none !important }
+/* El botón y los montajes viven fuera del panel que se vuelve a dibujar. */
+#host-items { position:relative; z-index:4 }
+#unit-menu [data-action=photo][hidden], #unit-menu [data-action=offers][hidden] { display:none }
+#offer-dialog {
+  width:min(720px,94vw); max-height:90dvh; padding:0; border:none; border-radius:16px;
+  color:var(--ink); background:#fffefa; overflow:auto; overscroll-behavior:contain
+}
+#offer-dialog::backdrop { background:#10231c80 }
+#offer-dialog > form {
+  display:flex; align-items:center; justify-content:space-between; position:sticky; top:0;
+  z-index:1; padding:10px 18px; background:#fffefa; border-bottom:1px solid var(--rule)
+}
+#offer-dialog > form button { padding:8px 16px; background:var(--soft); border-radius:24px }
+#host-offers .offers { border:0 }
+#host-offers .offers-head { padding:0 }
+#voice[hidden], #voice [hidden], #visit-settings[hidden], #visit-settings [hidden],
+#voice :is(output,small,span):empty:not(.wave), .visit-return,
+.visit-folded #app aside.edit, .commercial .gallery:not(.planned) .visit-room { display:none }
+nav .other-rooms {
+  margin:0; display:flex; align-items:center; position:relative; gap:4px; padding:10px 12px;
+  color:inherit; font-size:13px; font-weight:580; border-radius:var(--pill)
+}
+nav .other-rooms svg { display:block; width:12px; height:12px; transform:rotate(90deg) }
+nav .other-rooms select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer }
+nav .other-rooms:focus-within { outline:2px solid currentColor }
+@media (max-width:1200px) {
+  nav:has(.other-rooms) ~ .hint { display:none }
+  nav:has(.other-rooms) :is(button,.other-rooms) { padding-inline:9px }
+}
+@media (max-width:660px) {
+  nav .room-suffix { display:none }
+  nav:has(.other-rooms) :is(button,.other-rooms) {
+    gap:1px; padding-inline:clamp(3px,1vw,7px); font-size:clamp(10px,2.8vw,12px)
+  }
+}
+/* En dos filas la voz debe quedar sobre el selector y el acceso al plano. */
+@media (max-width:1300px) {
+  .commercial.showroom.inside:has(.gallery.planned) #voice { bottom:calc(var(--visit-bottom) + 140px) }
+  .commercial .gallery.planned .gallery-base:has(.visit-room) { display:flex; justify-content:center; align-items:center }
+}
+@media (min-width:641px) and (max-width:759px) {
+  .commercial.showroom:has(.gallery.planned) #voice { right:calc(var(--rail) + 12px) }
+}
+@media (max-width:640px) {
+  .commercial.showroom.inside:has(.gallery.planned) #voice { bottom:calc(var(--visit-bottom) + 110px) }
+}
+#voice {
+  position:fixed; z-index:4; pointer-events:none; display:flex; gap:12px; align-items:flex-end;
+  left:calc(var(--visit-panel) + var(--edge, 24px) + 10px); right:var(--edge, 24px);
+  bottom:calc(var(--visit-bottom) + max(18px, 2.6vh)); color:var(--ink);
+}
+.showroom #voice { right:calc(var(--rail) + 24px); bottom:calc(var(--visit-bottom) + 82px) }
+#voice-start, #voice-result, .visit-return > button {
+  pointer-events:auto; box-shadow:0 4px 18px #17291c29,0 1px 4px #17291c15;
+  font-size:14px; line-height:1.35; font-weight:640;
+}
+#voice-start {
+  position:relative; margin-left:auto; min-height:52px; padding:10px 20px 10px 11px; flex:none;
+  border-radius:44px; color:#fffef7; font-weight:610; letter-spacing:-.015em; gap:11px;
+  background:linear-gradient(120deg,#155444,#103b34 76%); border:1px solid #efffe264;
+  box-shadow:0 5px 18px #082c2340,inset 0 1px 1px #ffffff15;
+}
+#voice-start>svg:first-child { width:31px; height:31px; padding:6px; border-radius:50%; background:#e0ffc61c; color:#d9f7c8 }
+#voice-start:hover { background:#165446; box-shadow:0 7px 22px #082c234d,inset 0 0 0 1px #ffffff2b }
+#voice-start:focus-visible, #trial-undo:focus-visible, .visit-return button:focus-visible {
+  outline:3px solid #fff; outline-offset:2px; box-shadow:0 0 0 7px #155a48;
+}
+#voice-start[data-mode=idle] .stop, #voice-start:not([data-mode=idle]) svg:first-child,
+#voice-start:not([data-mode=listen]) .wave { display:none }
+#voice-start:not([data-mode=idle]) { padding:9px 11px 9px 20px; min-width:212px; justify-content:space-between }
+#voice-start .stop { background:#fcfff21c; border-radius:50%; width:26px; height:26px; padding:6px; margin-left:2px }
+#voice-start[data-mode=listen] {
+  background:radial-gradient(ellipse at 24% 130%,#398461 0%,transparent 65%),linear-gradient(120deg,#185748,#0c342c);
+  border-color:#d0ffba99; box-shadow:0 4px 20px #062b2666,0 0 0 4px #e7ffcf38;
+}
+#voice-start .wave { display:flex; align-items:center; height:29px; gap:2px; transform:scaleY(var(--level,1)); transition:transform 90ms ease-out }
+.wave i { width:2.5px; background:linear-gradient(#e2ffc7,#82ebc5); border-radius:6px; transform:scaleY(.66) }
+#voice-start:is([data-mode=connecting],[data-mode=working],[data-mode=speaking]) .voice-progress {
+  display:block; width:17px; height:17px; border-radius:50%; border:2px solid #eaffd142; border-top-color:#ddffc4;
+}
+@media (prefers-reduced-motion:no-preference) {
+  #voice:not(.reduced) #voice-start[data-mode=listen] .wave i { animation:voice-wave 1.13s ease-in-out infinite }
+  #voice:not(.reduced) #voice-start[data-mode=listen]::after {
+    content:""; position:absolute; inset:-1px; pointer-events:none; border-radius:inherit;
+    border:2px solid #d3ffcd; animation:voice-breathe 2.2s ease-out infinite;
+  }
+  #voice:not(.reduced) .voice-progress { animation:voice-spin .9s linear infinite }
+  #voice:not(.reduced) #voice-result, #voice-consent[open] { animation:voice-appear .25s ease-out }
+}
+@keyframes voice-wave { 0%,100% {transform:scaleY(.28)} 30% {transform:scaleY(1)} 57% {transform:scaleY(.38)} 75% {transform:scaleY(.7)} }
+@keyframes voice-breathe { from {opacity:.7} to {inset:-12px;opacity:0} }
+@keyframes voice-spin { to {transform:rotate(360deg)} }
+@keyframes voice-appear { from {opacity:0;transform:translateY(6px)} }
+#voice.reduced .wave { transform:none; transition:none }
+@media (prefers-reduced-motion:reduce) { #voice-start .wave { transform:none; transition:none } }
+#voice-result {
+  background:#fffffaf5; padding:10px 12px; border:1px solid #ffffffb8; border-radius:16px; font-weight:540;
+  display:flex; gap:12px; align-items:center; max-width:min(460px, 100%); min-height:46px;
+  box-shadow:0 4px 20px #11291c21,0 0 0 1px #1c352914; backdrop-filter:blur(18px);
+}
+#voice-result:not(:has(output:not(:empty):not([hidden]),small:not(:empty),#trial-undo:not([hidden]))) { display:none }
+#voice-result > div { display:grid; gap:4px; max-height:96px; overflow:auto; scrollbar-width:thin }
+#voice-reference { font-size:12px; color:#36594f }
+#trial-label { order:-1; font-size:14px; font-weight:680; line-height:1.22; letter-spacing:-.015em }
+#voice-result:has(#trial-undo:not([hidden])):not(:has(#voice-quick:not([hidden]))) {
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px 12px; align-items:center;
+}
+#voice-result:has(#trial-undo:not([hidden])) #voice-output { font-size:12.5px; line-height:1.4; font-weight:500; color:#435a50 }
+@media (min-width:760px) {
+  :is(.exploring,.visit-folded) #voice-result:has(#trial-undo:not([hidden])):has(#voice-output:not(:empty):not([hidden])) {
+    grid-template-columns:1fr; padding:14px 16px; max-width:min(302px,calc(50vw - 273px));
+  }
+  :is(.exploring,.visit-folded) #voice-result #trial-undo { justify-self:start; font-size:13px; padding:6px 10px }
+}
+@media (max-width:1040px) {
+  :is(.exploring,.visit-folded) #voice #voice-result:has(#trial-undo:not([hidden])):has(#voice-output:not(:empty):not([hidden])) { max-width:min(330px,100%) }
+}
+@media (max-width:759px) {
+  #voice #voice-result:has(#trial-undo:not([hidden])):not(:has(#voice-quick:not([hidden]))) { display:flex; gap:5px }
+  #voice #voice-result #trial-undo { gap:5px; padding:7px 9px }
+  #voice #voice-result #trial-label { font-size:12px }
+  .visit-folded #voice #voice-result:has(#trial-undo:not([hidden])) .voice-summary { max-height:105px }
+}
+#trial-undo { background:#e4efe6; color:#124c3d; flex:none; border-radius:10px; padding:10px 12px }
+#trial-undo:hover { background:#d4e2d3 }
+.exploring #voice-result, .visit-folded #voice-result { max-width:calc(50vw - 270px) }
+.exploring:has(#voice-result output:not(:empty)) .hint { display:none }
+#voice #voice-result:has(#voice-quick:not([hidden])) {
+  position:absolute; right:0; bottom:calc(100% + 14px); width:min(330px,100%); max-width:none; padding:14px 16px;
+  flex-direction:column; align-items:stretch; font-size:14px; line-height:1.45;
+}
+#voice #voice-result:has(#voice-quick:not([hidden])) .voice-summary { gap:7px; max-height:min(270px,51dvh) }
+.voice-caption { display:flex; align-items:center; justify-content:space-between; font-size:16px; letter-spacing:-.02em }
+#voice-dismiss, #voice-cancel { border-radius:50%; background:#1835290b; font-size:20px; width:28px; height:28px; padding:0; font-weight:450 }
+#voice-quick { display:flex; flex-direction:row; align-items:center; gap:6px; margin:5px 0 0; background:#fff; border:1px solid #cad6cc; border-radius:12px; padding:5px }
+#voice-quick:focus-within { border-color:#2d6c54; box-shadow:0 0 0 3px #194d3017 }
+#voice-quick input { padding:7px; font-size:14px; color:var(--ink); flex:1; min-width:0; border:0; outline:none; box-shadow:none }
+#voice-quick button { border-radius:50%; width:32px; height:32px; padding:0; color:white; background:var(--ink) }
+#voice-consent {
+  color:var(--ink); background:#fcfcf7; border:1px solid #ffffff80; border-radius:25px;
+  width:min(385px,92vw); padding:28px; box-shadow:0 16px 80px #0d211d29;
+}
+#voice-consent::backdrop { background:#09241d40; backdrop-filter:blur(5px) }
+#voice-cancel { position:absolute; top:18px; right:18px }
+#voice-consent h2 { font-size:27px; letter-spacing:-.04em; margin:17px 0 8px; font-weight:600 }
+#voice-consent p { font-size:15px; line-height:1.45; margin:0 0 17px }
+#voice-consent #voice-privacy { font-size:13px; color:#516059; border-top:1px solid #153d2b20; padding-top:14px }
+#voice-consent .consent-actions { display:grid; gap:3px }
+.consent-actions button { padding:12px }
+.consent-symbol { display:flex; align-items:center; justify-content:center; gap:3px; width:54px; height:54px; border-radius:50%; background:linear-gradient(150deg,#327861,#0b362e) }
+.consent-symbol i { width:3px; border-radius:4px; background:#d6ffcb; height:8px }
+.consent-symbol i:nth-child(even) { height:19px }
+.consent-symbol i:nth-child(3) { height:29px }
+.commercial #unit-menu { max-height:calc(100dvh - 96px); overflow:auto; width:min(318px, calc(100vw - 28px)) }
+#visit-settings { display:grid; gap:3px; padding-block:5px; border-bottom:1px solid var(--rule) }
+#visit-settings label, #voice-camera { display:flex; align-items:center; gap:5px; margin:0; padding:3px 10px; font-size:13px }
+#visit-settings select { background:#e9eee7; border:none; border-radius:7px; font:inherit; min-width:0; height:35px; flex:1; padding-inline:6px; color:#21473d }
+#visit-settings p { font-size:12px; line-height:1.4; padding:0 12px 10px; margin:0 }
+#unit-menu #voice-camera button { justify-content:center; padding:5px; min-width:32px; min-height:34px; background:#f0eee7 }
+#unit-menu #voice-camera [data-zoom=reset] { font-size:11px; min-width:46px }
+#voice-camera button:disabled { opacity:.5 }
+.chat-log .voice-reply small { display:flex; align-items:center; gap:4px; margin-bottom:4px }
+.voice-reply small svg { width:14px; height:14px }
+.chat-options strong { max-width:55px }
+.commercial .chat-log > div { flex:none }
+.edit .fold-editor { margin-left:auto; padding:7px 9px; background:#e7ede5; color:#15483e; font-size:12px; gap:6px; flex:none }
+.fold-editor svg { width:15px; height:15px }
+.visit-folded .visit-return { display:block }
+.visit-return > button { position:absolute; top:86px; left:var(--edge); border-radius:30px; color:var(--ink); background:var(--paper) }
+.visit-return nav { bottom:max(18px,2.6vh) }
+.commercial aside.detail { padding:10px 21px 16px }
+.commercial .detail .product-title { font-size:clamp(23px,1.96vw,30px); margin:5px 0 12px; text-wrap:pretty }
+.commercial .detail .product-thumb { width:74px; height:62px; border-radius:6px }
+.commercial .detail .product-shop small { font-size:13px; line-height:1.45 }
+.commercial .detail .product-shop small:last-child { color:var(--ink); font-weight:650 }
+.commercial .detail .product-shop b { font-size:15px }
+.product-amount { display:grid; gap:4px; margin:10px 0; line-height:1.35 }
+.product-amount strong { font-size:16px; letter-spacing:-.025em }
+.commercial .detail :is(p,.accept-reason,.product-amount small) { font-size:12px; margin:0; line-height:1.4 }
+.commercial .detail .switch { margin:8px 0 }
+.commercial .detail .switch button { padding:7px 8px; min-height:32px }
+.commercial .detail .wide, .commercial .detail .open-catalog { min-height:38px; padding:9px 12px; margin-top:7px }
+.commercial .detail h3 { margin:13px 0 2px; font-size:15px }
+.commercial .detail .line { padding:8px; margin:0; gap:8px; font-size:13px; line-height:1.3 }
+.commercial .detail .line small { font-size:11px; margin-top:2px }
+.commercial .detail .product-details { margin:10px 0; font-size:13px }
+.product-details summary { cursor:pointer; font-weight:650; padding:8px 0 }
+.product-details[open] > :not(summary) { display:block; margin-bottom:3px }
+@media (max-width:1040px) {
+  body:is(.exploring,.visit-folded) #voice { bottom:calc(var(--visit-bottom) + 80px) }
+  body:is(.exploring,.visit-folded) #voice-result { max-width:min(445px,100%) }
+}
+@media (max-width:759px) {
+  #voice, .showroom #voice { right:12px; left:12px; bottom:calc(var(--visit-bottom) + 8px) }
+  .commercial:is(.exploring,.visit-folded,.showroom) #voice { bottom:calc(var(--visit-bottom) + 68px) }
+  #voice-start { min-height:42px; padding:9px 14px; font-size:13px; gap:7px }
+  #voice-result { padding:7px 9px; font-size:12px; gap:4px; flex-direction:column; align-items:start; min-height:0 }
+  #voice-result > div { max-height:51px }
+  #trial-undo { font-size:12px; padding:7px 9px }
+  #trial-label { font-size:11px }
+  .visit-return > button { left:14px; top:66px; font-size:12px }
+  .visit-return nav { bottom:14px; gap:0 }
+  .visit-return nav button { padding-inline:clamp(4px,1.47vw,8px) }
+  .commercial.with-panel:has(.edit) #stage { top:60px; bottom:calc(57dvh + 56px) }
+  .commercial.with-panel:has(.detail) #stage { top:60px; bottom:calc(50dvh + 56px) }
+  .commercial.with-panel #voice { bottom:calc(var(--visit-bottom) - 49px) }
+  .commercial.with-panel aside.edit:has(.market-brief) { max-height:57dvh; height:57dvh }
+
+  .commercial .chat-options button { padding:6px; gap:6px }
+  .commercial.with-panel aside.detail { height:50dvh; padding:9px 15px 14px }
+  .commercial.with-panel #voice-result > div { max-height:34px }
+  .commercial.with-panel #voice-result:has(#trial-undo:not([hidden])) :is(#trial-label,#voice-reference) { display:none }
+  .commercial.with-panel #voice-result:has(#trial-undo:not([hidden])) > div:not(:has(output:not(:empty):not([hidden]))) { display:none }
+}
+@media print {
+  #offer-dialog, #offer-dialog::backdrop { display:none }
+  #voice, #host-items, .visit-return { display:none }
+}
+
+/* El mensaje, la lista y su respuesta comparten el área que se desplaza.
+   La caja para escribir y el precio permanecen a mano durante la visita. */
+@media screen {
+  .commercial aside.edit:has(.conversation) {
+    border-radius:21px; background:#fcfbf7; box-shadow:0 9px 36px #1a302424,0 0 0 1px #142d2112;
+    max-height:calc(100dvh - 102px);
+  }
+  .commercial .edit .brief-header { padding-top:12px; padding-bottom:9px }
+  .commercial .edit .brief-header small { font-weight:590; font-size:21px; letter-spacing:-.04em; padding:0 }
+  .commercial .edit .brief-header .fold-editor { background:none; font-size:12px; border:1px solid #1b463425; border-radius:30px; padding:7px 11px }
+  .commercial .edit .brief-header .round { background:#17322508; width:30px; height:30px }
+  .commercial .editor-nav { background:#173b290d; border-radius:11px; display:flex; padding:3px; gap:4px; border:0; flex:none }
+  .commercial .editor-nav button { flex:1; gap:6px; font-weight:610; font-size:13px; padding:8px 5px; border-radius:9px; color:#516058 }
+  .commercial .editor-nav button[aria-pressed=true] { color:#103f34; box-shadow:0 2px 5px #26342812,0 0 0 1px #2545320d; background:white }
+  .commercial .market-brief .conversation { display:flex; flex-direction:column; overflow:hidden; min-height:0 }
+  .chat-scroll { min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-width:thin; margin:0 -5px; padding:0 5px }
+  .commercial .chat-start h2 { font-size:26px; letter-spacing:-.044em; font-weight:540; margin:22px 0 12px }
+  .commercial .chat-start .chat-tip { padding:13px 0; font-size:14px; font-weight:535; gap:12px; border-bottom-color:#1f402b19 }
+  .commercial .chat-start .chat-tip svg:first-child { width:32px; height:32px; padding:7px; border-radius:10px; background:#e9f0e9; color:#25584a }
+  .commercial .chat-start .chat-tip svg:last-child { color:#74847b }
+  .commercial .chat-tip:hover span { color:#277355 }
+  .commercial .chat-info { margin:11px 0 9px; font-weight:530; font-size:11.5px; color:#58665d; flex:none }
+  .commercial .chat-info button { color:#52665b; font-size:11px }
+  .commercial .market-brief .chat-field { margin-bottom:10px; padding:11px 12px 8px; background:white; border-radius:16px; border-color:#bdcbbf; flex:none }
+  .commercial .chat-field textarea { min-height:25px; max-height:64px; font-size:14px; padding:0; line-height:1.47; font-weight:480 }
+  .commercial .chat-field .row { gap:10px; margin-top:4px }
+  .commercial .chat-model select { background:none; font-weight:560; color:#617269; padding:5px 19px 5px 0; font-size:12px }
+  .commercial .chat-model svg { right:0; color:#63766b }
+  .commercial .chat-dictate { background:none; padding:6px 0; gap:5px; font-size:12px; color:#385c4f }
+  .commercial .chat-dictate svg { width:16px; height:16px }
+  .commercial .market-brief .chat-field .round { width:33px; height:33px }
+  .commercial .market-brief .chat-privacy { font-size:11px; margin:0 0 10px; line-height:1.35 }
+  .commercial .chat-scroll .chat-log { max-height:none; flex-direction:column; gap:9px; overflow:visible; padding:16px 0 8px }
+  .commercial .chat-log .asked { font-size:13px; color:#183e35; background:#e6efe6; border-radius:15px 15px 3px 15px; padding:9px 13px; margin-bottom:13px }
+  .commercial .chat-log .reply { color:#233e34; font-size:14px; line-height:1.48; font-weight:480; padding:0; text-wrap:pretty }
+  .commercial .chat-log > div > small:last-child { display:none }
+  .commercial .chat-history { padding:0; border:0; margin:0 }
+  .commercial .chat-history summary { font-weight:550; font-size:12px; color:#52685e; cursor:pointer; padding:3px 0 }
+  .commercial .chat-history > div { padding:12px 0; border-bottom:1px solid var(--rule) }
+  .chat-scroll:has(.chat-options) { display:flex; flex-direction:column }
+  .commercial .chat-scroll:has(.chat-options) > * { flex:none }
+  .commercial .chat-log:has(+ .chat-options) { display:contents }
+  .commercial .chat-log:has(+ .chat-options) > div { padding:13px 0 0; order:1 }
+  .commercial .chat-log:has(+ .chat-options) > div > :is(.asked,small:first-child) { display:none }
+  .commercial .chat-log:has(+ .chat-options) .reply { font-size:13.5px; line-height:1.42; text-wrap:pretty }
+  .commercial .chat-options button.suggested[aria-pressed=false] { border-color:#7b9c89; background:#fafcf8 }
+  .commercial .chat-log:has(+ .chat-options) .chat-history { order:3; margin-top:4px }
+  .commercial .chat-options { order:2 }
+  .commercial .chat-scroll:has(.chat-options) + .chat-info { margin-block:2px 4px }
+  .commercial .chat-scroll:has(.chat-options) + .chat-info :is(span,.chat-tone) { display:none }
+  .commercial .chat-scroll:has(.chat-options) + .chat-info button { padding:4px; font-size:11px }
+  .commercial .chat-scroll:has(.chat-options) ~ .chat-privacy { display:none }
+  .commercial .chat-options h3 { display:flex; align-items:baseline; justify-content:space-between; font-weight:620; font-size:18px; margin:15px 0 10px; letter-spacing:-.03em }
+  .commercial .chat-options h3 small { font-size:12px; color:#52695d; font-weight:520; letter-spacing:0 }
+  .commercial .chat-options button {
+    position:relative; padding:7px 8px; gap:10px; margin-bottom:5px; border-radius:13px;
+    background:#fff; border-color:#1d362418; justify-content:stretch; font-size:13px; font-weight:620;
+  }
+  .commercial .chat-options button[aria-pressed=true] { background:#eaf2e9; border-color:#9ab6a3 }
+  .commercial .chat-options button:hover { border-color:#5a8d75 }
+  .commercial .chat-options button > b { position:absolute; top:3px; left:3px; line-height:17px; width:17px; font-size:10px; background:#174d3e }
+  .commercial .option-photo { flex:none; border-radius:9px; width:50px; height:50px; display:grid; place-items:center; background:white; overflow:hidden }
+  .option-photo :is(img,svg) { grid-area:1/1 }
+  .option-photo img { width:48px; height:48px; object-fit:contain; background:white }
+  .commercial .chat-options .option-copy { flex:1; min-width:0; letter-spacing:-.01em }
+  .commercial .option-kind { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .commercial .chat-options small { font-size:11.5px; line-height:1.28; letter-spacing:0; margin-top:2px }
+  .commercial .chat-options em { font-style:normal; color:var(--ink); font-weight:640; font-variant-numeric:tabular-nums }
+  .commercial .chat-options strong { font-size:11.5px; font-weight:630 }
+  .commercial .market-brief .submit-row { padding-block:10px 14px }
+  .commercial .market-brief .submit-row .preview-price { margin-bottom:5px }
+  .commercial .market-brief .submit-row .primary { min-height:40px; font-size:14px; padding:10px 17px }
+}
+@media screen and (max-height:760px), screen and (max-width:759px) {
+  .commercial .edit .brief-header { padding-block:8px }
+  .commercial .editor-nav button { padding:6px 4px }
+  .commercial .chat-options h3 { font-size:16px; margin:11px 0 7px }
+  .commercial .chat-options button { padding:6px 7px; font-size:12.5px; gap:9px }
+  .commercial .chat-info { margin:6px 0 }
+  .commercial .market-brief .chat-field { padding:8px 10px; margin-bottom:7px }
+  .commercial .chat-field .row { margin-top:0 }
+  .commercial .market-brief .submit-row { padding-block:7px 10px }
+  .commercial .market-brief .chat-privacy { margin-bottom:6px }
+}
+@media screen and (max-width:759px) {
+  .commercial .market-brief .chat-field textarea { font-size:16px }
+  #voice-start { padding:6px 13px 6px 7px; min-height:42px; gap:7px }
+  #voice-start>svg:first-child { width:28px; height:28px }
+  #voice-start:not([data-mode=idle]) { min-width:0; padding:5px 8px 5px 13px }
+  #voice-start .wave { gap:1px }
+  #voice-start .wave i { width:2px }
+  .commercial.with-panel #voice:has(#voice-start:not([data-mode=idle])) #voice-result { display:none }
+  #voice-quick input { font-size:16px }
+  .commercial .chat-start h2 { margin:14px 0 5px; font-size:22px }
+  .commercial .chat-start .chat-tip { font-size:13px; padding:8px 0 }
+}
+/* En ventanas bajas, deja libre el centro de la planta para elegir muebles. */
+@media screen and (max-width:640px) and (max-height:740px) {
+  .commercial.showroom #voice-start[data-mode=idle] {
+    font-size:12px; line-height:1.15; gap:4px; padding:5px 11px 5px 6px;
+  }
+  .commercial.showroom #voice-start[data-mode=idle] #voice-status {
+    max-width:62px; text-align:left; white-space:normal;
+  }
+  .commercial.showroom.home .gallery-base > span {
+    padding:2px 6px; background:#fbf9f2eb; border-radius:16px;
+  }
 }

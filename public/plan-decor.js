@@ -1,7 +1,6 @@
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { mergeStatic } from './mesh-runtime.js'
 import { maps, hangArt } from './envelope.js'
-import { oliveTree } from './studio.js'
+import { oliveTree, roundedPanel } from './studio.js'
 import { paint } from './house.js'
 import { floorShape, wallRise, kitchenSite } from './plan-architecture.js'
 
@@ -12,9 +11,8 @@ function plant(T){
   const base=new T.Group()
   const parts=new Map()
   const mesh=(_,geo,mat,x,y,z)=>{
-    const part=geo.index?geo.toNonIndexed():geo
     if(!parts.has(mat))parts.set(mat,[])
-    parts.get(mat).push(part.translate(x,y,z))
+    parts.get(mat).push({geo,x,y,z})
   }
   const round=(group,m,x,y,z,r,h)=>mesh(group,new T.CylinderGeometry(r,r,h,32),m,x,y,z)
   let seed=604
@@ -23,7 +21,8 @@ function plant(T){
     paint:typeof document==='undefined'?()=>null:paint})
   // Una malla por material para las hojas, corteza, ramas y macetero.
   for(const [mat,geometries] of parts){
-    const merged=mergeGeometries(geometries)
+    // El macetero calcula su sombra en coordenadas locales antes de trasladarse.
+    const merged=mergeStatic(geometries.map(({geo,x,y,z})=>geo.translate(x,y,z)))
     const m=new T.Mesh(merged.translate(-treeX,0,-treeZ),mat)
     m.castShadow=m.receiveShadow=!mat.transparent
     base.add(m)
@@ -31,13 +30,13 @@ function plant(T){
   return base
 }
 
-function candidate(shape,placements,clearances){
+function candidate(shape,placements,clearances,counter){
   const sofa=placements.find(p=>p.kind==='sofa')
   if(!sofa || shape.fallback)return
   const angle=radians(sofa),sin=Math.sin(angle),cos=Math.cos(angle)
   // La maceta se prueba contra la huella de todas las alternativas de SKU.
-  // Se reservan además el módulo entre electrodomésticos y ambos lados
-  // de los pasos. Sólo puede ocupar una esquina al lado del brazo del sofá.
+  // Se reservan además el mesón y ambos lados de los pasos. Si no hay una
+  // esquina al lado del brazo, se prueba el extremo trasero del respaldo.
   const obstacles=[]
   const clearanceFloor={sofa:[1.95,.98],chair:[.48,.52],office:[.48,.52],
     rug:[2.30,1.60],bed:[1.54,2.02],night:[.41,.51],console:[1.25,.42]}
@@ -50,11 +49,11 @@ function candidate(shape,placements,clearances){
     const swap=Boolean(p.angle%180)
     obstacles.push({x:p.x,z:p.z,w:swap?depth:width,d:swap?width:depth,
       margin:p===sofa ? .42 : p.kind==='rug' ? .29 : .97})
-    if(p.kind==='washer'){
-      const a=radians(p)
-      obstacles.push({x:p.x+1.06*Math.cos(a),z:p.z-1.06*Math.sin(a),
-        w:swap ? .76 : 2.14,d:swap ? 2.14 : .76,margin:.97})
-    }
+  }
+  for(const site of [counter,counter?.extension].filter(Boolean)){
+    const {x,z,width,depth}=site
+    const swap=Math.abs(Math.sin(site===counter?site.angle:radians(site)))>.5
+    obstacles.push({x,z,w:swap?depth:width,d:swap?width:depth,margin:.97})
   }
   const walls=[...shape.edges,...shape.spans]
   const distance=(x,z,e)=>{
@@ -62,20 +61,22 @@ function candidate(shape,placements,clearances){
     return Math.hypot(Math.max(0,Math.abs(normal-e.d)-e.t/2),Math.max(0,along-e.b,e.a-along))
   }
   let best,score=Infinity
-  for(const side of [-1,1])for(const lateral of [1.5,1.57,1.63])for(const forward of [-.39,-.29,-.47,-.17,0]){
-    const x=sofa.x+side*lateral*cos+forward*sin
-    const z=sofa.z-side*lateral*sin+forward*cos
-    if(!shape.contains(x,z))continue
-    if(obstacles.some(o=>Math.hypot(Math.max(0,Math.abs(o.x-x)-o.w/2),
-      Math.max(0,Math.abs(o.z-z)-o.d/2))<o.margin))continue
-    // Dejar al menos 77 cm desde el borde del macetero hasta el muro.
-    if(walls.some(e=>distance(x,z,e)<.98))continue
-    if(shape.spans.some(e=>(!e.out || e.b-e.a<=1.1) && distance(x,z,e)<1.14))continue
-    const sun=Math.min(4,...shape.spans.filter(e=>e.out && e.b-e.a>1.1).map(e=>distance(x,z,e)))
-    const cost=Math.abs(forward+.39)+Math.abs(lateral-1.5)+sun*.035
-    if(cost<score){
-      best={x,z,angle}
-      score=cost
+  for(const side of [-1,1])for(const lateral of [1.5,1.57,1.63,.74,.58]) {
+    for(const forward of lateral<1 ? [-1.03,-1.13] : [-.39,-.29,-.47,-.17,0]){
+      const x=sofa.x+side*lateral*cos+forward*sin
+      const z=sofa.z-side*lateral*sin+forward*cos
+      if(!shape.contains(x,z))continue
+      if(obstacles.some(o=>Math.hypot(Math.max(0,Math.abs(o.x-x)-o.w/2),
+        Math.max(0,Math.abs(o.z-z)-o.d/2))<o.margin))continue
+      // Dejar al menos 77 cm desde el borde del macetero hasta el muro.
+      if(walls.some(e=>distance(x,z,e)<.98))continue
+      if(shape.spans.some(e=>(!e.out || e.b-e.a<=1.1) && distance(x,z,e)<1.14))continue
+      const sun=Math.min(4,...shape.spans.filter(e=>e.out && e.b-e.a>1.1).map(e=>distance(x,z,e)))
+      const cost=Math.abs(forward+.39)+Math.abs(lateral-1.5)+sun*.035
+      if(cost<score){
+        best={x,z,angle}
+        score=cost
+      }
     }
   }
   return best
@@ -97,7 +98,7 @@ function backWall(shape,bed){
   }
 }
 
-function picture(T,parent,wall){
+function picture(T,parent,wall,portrait){
   const material=materialFor(T)
   const mesh=(group,geo,mat,x,y,z)=>{
     const m=new T.Mesh(geo,mat)
@@ -105,9 +106,9 @@ function picture(T,parent,wall){
     m.castShadow=m.receiveShadow=true
     group.add(m)
   }
-  const box=(g,m,x,y,z,w,h,d,r)=>mesh(g,new RoundedBoxGeometry(w,h,d,2,r),m,x,y,z)
+  const box=(g,m,x,y,z,w,h,d,r)=>mesh(g,roundedPanel(w,h,d,2,r),m,x,y,z)
   const walnut=material(0xbda989,{map:maps.oak}),ink=material(0x2a2828)
-  hangArt({mesh,box,walnut,ink,material},parent,wall.x,1.635,wall.z,wall.angle,1.447,.815)
+  hangArt({mesh,box,walnut,ink,material},parent,wall.x,1.635,wall.z,wall.angle,portrait?.758:1.447,portrait?.916:.815,portrait)
 }
 
 // La ambientación se retira con los muebles. Las coordenadas son las de
@@ -116,15 +117,16 @@ function stillLife(T,site){
   const group=new T.Group()
   group.position.set(site.x,.906,site.z)
   group.rotation.y=site.angle
+  if(!site.legacy)group.translateX(.2175)
   const boards=[]
   for(const [x,z,w,h,tilt] of [[-.889,-.258,.226,.36,-.228],[-.737,-.211,.168,.268,-.277]]){
-    const shape=new RoundedBoxGeometry(w,h,.019,2,.008)
+    const shape=roundedPanel(w,h,.019,2,.008)
     const uv=shape.attributes.uv
     for(let i=0;i<uv.count;i++)uv.setXY(i,x+uv.getX(i)*w*.71,z+uv.getY(i)*h*.76)
     boards.push(shape.rotateX(tilt).translate(x,h*Math.cos(tilt)*.5+.002,z))
   }
   const oak=new T.MeshStandardMaterial({color:0xdecab1,roughness:.46,map:maps.oak})
-  group.add(new T.Mesh(mergeGeometries(boards),oak))
+  group.add(new T.Mesh(mergeStatic(boards),oak))
   const forms=[]
   function vessel(x,z,scale,tint,profile){
     const points=profile.map(([r,h])=>new T.Vector2(r*scale,h*scale))
@@ -143,37 +145,49 @@ function stillLife(T,site){
   vessel(-.98,-.054,.207,0x84917e,vesselProfile)
   vessel(-.778,-.045,.133,0xf4e6d6,vesselProfile)
   vessel(-.63,-.151,.212,0x504e2d,[[0,0],[.116,0],[.135,.018],[.142,.613],[.061,.714],[.06,.973],[.07,.98],[.07,1],[.045,1],[.045,.92]])
-  group.add(new T.Mesh(mergeGeometries(forms),new T.MeshStandardMaterial({vertexColors:true,roughness:.33})))
+  group.add(new T.Mesh(mergeStatic(forms),new T.MeshStandardMaterial({vertexColors:true,roughness:.33})))
   for(const m of group.children)m.castShadow=m.receiveShadow=true
   return group
 }
 
-export function planDecor(T,plan,placements,clearances=[]){
+// La misma reserva se valida en el servidor al mover un mueble propio.
+export function plantReserve(shape,placements,clearances,kitchen) {
+  const site=candidate(shape,placements,clearances,kitchenSite(placements,kitchen))
+  if(site)return {place:{kind:'olive',x:site.x,z:site.z,angle:Math.round(site.angle*180/Math.PI)},
+    item:{kind:'olive',width:59,depth:80,height:182}}
+}
+
+export function planDecor(T,plan,placements,clearances=[],kitchen){
   const group=new T.Group()
   const shape=floorShape(plan)
-  const counter=kitchenSite(placements)
-  if(counter)group.add(stillLife(T,counter))
-  const site=candidate(shape,placements,clearances)
-  if(site){
+  const counter=kitchenSite(placements,kitchen)
+  if(counter?.width>=2)group.add(stillLife(T,counter))
+  const reserve=plantReserve(shape,placements,clearances,kitchen)
+  if(reserve){
+    const site=reserve.place
     const olive=plant(T)
     olive.name='olive'
     olive.position.set(site.x,0,site.z)
     olive.scale.setScalar(.87)
-    olive.rotation.y=site.angle
+    olive.rotation.y=radians(site)
     group.add(olive)
-    group.userData.reserve={place:{kind:'olive',x:site.x,z:site.z,angle:Math.round(site.angle*180/Math.PI)},
-      item:{kind:'olive',width:59,depth:80}}
+    group.userData.reserve=reserve
   }
-  const bed=placements.find(p=>p.kind==='bed')
-  const wall=bed && backWall(shape,bed)
   const height=plan.height || 2.55
-  if(wall && height>2.18 && maps.natural.image.width>1){
-    const art=new T.Group()
-    art.name='art'
-    picture(T,art,wall)
-    group.add(art)
+  if(height>2.18 && maps.natural.image.width>1){
+    const pictures=[]
+    for(const [i,bed] of placements.filter(p=>p.kind==='bed').entries()){
+      const wall=backWall(shape,bed)
+      if(!wall)continue
+      const art=new T.Group()
+      art.name='art'
+      picture(T,art,wall,i>0)
+      group.add(art)
+      pictures.push({art,wall})
+    }
     group.userData.cut=(camera,inside)=>{
-      art.visible=height*wallRise(T,wall.edge,camera,inside,height)>2.073
+      for(const {art,wall} of pictures)
+        art.visible=height*wallRise(T,wall.edge,camera,inside,height)>2.12
     }
   }
   return group

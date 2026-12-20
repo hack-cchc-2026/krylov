@@ -1,24 +1,32 @@
-// Prueba del agente de diseño con el modelo de LM Studio en este equipo.
-// No hay acceso a OpenAI. Solo se lee la oferta pública si debe actualizarse.
 import { launchBrowser } from './browser.js'
-import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
+import { setup, seed604 } from './host/harness.js'
+import { createPortfolio } from '../property/index.js'
+import { createSales } from '../property/sales.js'
+import { listings } from '../market/catalog.js'
 import assert from 'node:assert/strict'
 import sharp from 'sharp'
 
-process.env.HABITA_DATA=mkdtempSync(join(tmpdir(),'habita-chat-'))
-process.env.PORT='0'
-delete process.env.HABITA_ENSAYO
-delete process.env.OPENAI_API_KEY
-const {server}=await import('../server.js')
-if (!server.listening) await new Promise(resolve=>server.once('listening',resolve))
-const root='http://127.0.0.1:'+server.address().port
+// Reglas locales por defecto. CHAT_RULES=0 permite ensayar con LM Studio
+// en el equipo del ejecutivo, sin habilitar consultas a tiendas ni a OpenAI.
+const device=process.env.CHAT_RULES==='0'
+const localPort=process.env.HABITA_LM_PORT || '1234'
+const fixture=await setup([],{localModelPort:device?localPort:undefined})
+const {baseUrl:root,dataDir}=fixture
 const folder=process.env.EVIDENCE || 'evidence/chat'
 mkdirSync(folder,{recursive:true})
 const report={turns:[],errors:[]}
 let browser
 try {
+  const {saleId}=await seed604(fixture)
+  // El caso 604 fija el mismo precio para todos los sofás. Para probar una
+  // alternativa más económica usamos sus precios diferenciados del catálogo.
+  const sales=createSales(dataDir,createPortfolio(dataDir))
+  const saved=sales.load(saleId)
+  for (const item of saved.items) if(item.kind==='sofa')
+    item.price=listings.find(product=>product.sku===item.sku).price
+  sales.save(saved)
   browser=await launchBrowser()
   const page=await browser.newPage({viewport:{width:1440,height:900},locale:'es-CL',timezoneId:'America/Santiago',reducedMotion:'reduce'})
   page.setDefaultTimeout(52000)
@@ -26,7 +34,8 @@ try {
   page.on('console',m=>{if(m.type()==='error') report.errors.push(m.text())})
   const click=action=>page.locator('[data-action="'+action+'"]').first().click()
   const shot=async key=>sharp(await page.screenshot()).webp({quality:93}).toFile(join(folder,key+'.webp'))
-  const read=()=>fetch(root+'/api/'+new URL(page.url()).searchParams.get('s')).then(r=>r.json())
+  const read=()=>page.request.get(root+'/api/'+saleId).then(r=>r.json())
+  await page.route('**/*',route=>route.request().url().startsWith(root+'/')?route.continue():route.abort())
   const field=page.locator('textarea[name=brief]')
   async function ask(text) {
     const start=Date.now()
@@ -38,20 +47,20 @@ try {
     await page.locator('.chat-field textarea:enabled').waitFor()
     report.turns.push({text,message,mode,ms:Date.now()-start})
     console.log(JSON.stringify(report.turns.at(-1)))
-    const priceOnly=/presupuesto|barato/.test(text)
-    assert.equal(mode,process.env.CHAT_RULES==='1' || priceOnly?'local':'device')
+    assert.equal(mode,device && !/presupuesto|barato/.test(text)?'device':'local')
     return patch
   }
-  await page.goto(root+'/?vista=3d')
+  await page.goto(root)
+  assert.equal(page.url(),root+'/ventas.html')
+  await page.goto(root+'/?s='+saleId+'&vista=3d')
   await page.locator('.opening').waitFor()
   const initial=await read()
-  // El primer turno también debe funcionar mientras se renuevan los precios.
-  // No esperamos una versión concreta antes de enviar el mensaje.
+  assert.equal(initial.sale,true)
   await click('chat')
   await field.waitFor()
-  if (process.env.CHAT_RULES==='1') await page.locator('[name=mode]').selectOption('local')
+  if (!device) await page.locator('[name=mode]').selectOption('local')
   await shot('inicio')
-  const first=await ask(process.env.CHAT_RULES==='1'?'Quiero el estilo Japandi':'Me gustan los interiores serenos con bambú y líneas japonesas')
+  const first=await ask(device?'Me gustan los interiores serenos con bambú y líneas japonesas':'Quiero el estilo Japandi')
   assert.ok(first.style && first.style!=='natural')
   const second=await ask('Estilo Japandi, escritorio y un presupuesto de 2,5 millones')
   assert.equal(second.style,'japandi')
@@ -66,10 +75,11 @@ try {
   assert.equal(third.style,'japandi')
   assert.match(initial.catalog.find(p=>p.sku===third.choices.sofa)?.finish || '',/terracota/i)
   const fourth=await ask('¿Y otro más barato?')
-  assert.notEqual(fourth.choices.sofa,third.choices.sofa)
+  const sofaPrice=sku=>initial.catalog.find(p=>p.sku===sku).price
+  assert.ok(sofaPrice(fourth.choices.sofa)<sofaPrice(third.choices.sofa))
   assert.equal(fourth.budget,second.budget)
   assert.ok(fourth.work && fourth.locks.includes('bed'))
-  assert.equal((await read()).configured,false)
+  assert.deepEqual(await read(),initial)
   assert.ok((await canvas.getAttribute('aria-description')).includes(fourth.choices.sofa))
   await shot('ajuste')
   await click('preferences')
@@ -95,6 +105,5 @@ try {
 } finally {
   writeFileSync(join(folder,'chat.json'),JSON.stringify(report,null,2))
   await browser?.close()
-  server.closeAllConnections()
-  server.close()
+  await fixture.close()
 }

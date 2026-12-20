@@ -1,14 +1,13 @@
 import * as T from 'three'
-import { dressHome } from './studio.js'
-import { maps, hangArt, glazing } from './envelope.js'
-import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { dressHome, roundedPanel } from './studio.js'
+import { maps, hangArt, glazing, loadMap } from './envelope.js'
+import { mergeStatic } from './mesh-runtime.js'
 
 // El origen está al centro de la losa. La fachada vidriada mira hacia +Z.
 const PI = Math.PI
 const niches = [[.57, .72], [3.38, .8]]
-let seed = 604
-const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+const artReady = loadMap('natural')
+export const interiorReady = Promise.all([artReady,loadMap('oak-normal'),loadMap('andes')])
 export function paint(width, height, draw) {
   const canvas = Object.assign(document.createElement('canvas'), { width, height })
   draw(canvas.getContext('2d'), width, height)
@@ -17,7 +16,7 @@ export function paint(width, height, draw) {
   map.anisotropy = 8
   return map
 }
-function tiles() {
+function tiles(random) {
   return paint(768, 768, (c, w, h) => {
     c.fillStyle = '#a9a49a'
     c.fillRect(0, 0, w, h)
@@ -156,8 +155,9 @@ function kitchenReflection(kitchen, shell) {
   }
 }
 
-export function buildHome(scene) {
-  seed = 604
+export function* buildHomeSteps(scene) {
+  let seed = 604
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   const white = material(0xf4eee3),
     wall = material(0xfff9f2, { map: maps.plaster, normalMap: maps['plaster-normal'], normalScale: new T.Vector2(.28,.28) }),
     stone = material(0xb9ab95),
@@ -169,7 +169,8 @@ export function buildHome(scene) {
   const pine = material(0x777e68, { roughness:.36, normalMap:maps['plaster-normal'],normalScale:new T.Vector2(.16,.16) }),
     metal = material(0x6f675a, { metalness: 0.36, roughness: 0.32 })
   const ceramic = material(0xe3e1da, { roughness: 0.26 }),
-    tile = material(0xffffff, { map: tiles() })
+    tile = material(0xffffff, { map: tiles(random) })
+  yield
   const bronze = material(0xd1a669,{name:'appliance',metalness:.71,roughness:.23})
   const nickel = material(0xbcbdbb,{name:'appliance',metalness:.79,roughness:.235})
   const vitreous = material(0x131517,{name:'appliance',roughness:.105,metalness:.16})
@@ -197,8 +198,17 @@ export function buildHome(scene) {
     parent.add(object)
     return object
   }
+  // Listones, marcos y tiradores se repiten. Copiar primero la plantilla
+  // permite dar a cada pieza su propia veta y transformación.
+  const profiles = new Map()
+  function shape(w,h,d,r) {
+    if (!r) return new T.BoxGeometry(w,h,d)
+    const key = [w,h,d,r].join(',')
+    if (!profiles.has(key)) profiles.set(key,roundedPanel(w,h,d,2,r))
+    return new T.BufferGeometry().copy(profiles.get(key))
+  }
   function box(parent, mat, x, y, z, w, h, d, r = 0, cast = true) {
-    const geo = r ? new RoundedBoxGeometry(w, h, d, 2, r) : new T.BoxGeometry(w, h, d)
+    const geo = shape(w,h,d,r)
     if (mat.map === board || mat.map === maps.plaster) {
       const { position, normal, uv } = geo.attributes
       // La veta va en el sentido longitudinal de cada pieza de carpintería.
@@ -293,6 +303,7 @@ export function buildHome(scene) {
   box(west, walnut, -3.781, 0.64, 1.18, 0.04, 1.28, 3.21)
   for (let i = 0; i < 58; i++) box(west, oak, -3.754, 0.635, -0.384 + i * 0.055, 0.025, 1.27, 0.041, 0.003)
   box(west, glow, -3.749, 1.286, 1.18, 0.023, 0.011, 3.21)
+  yield
   // Cocina con frentes enchapados, encimera, horno, lavaplatos y cubierta de piedra.
   // Los nichos tienen base impermeable al ras del piso y conexiones empotradas.
   for (const [x] of niches) {
@@ -430,6 +441,7 @@ export function buildHome(scene) {
   round(kitchen,bronze,1.574,1.054,-2.654,.016,.017)
   round(kitchen,nickel,1.574,1.071,-2.654,.006,.018)
   box(kitchen,bronze,1.558,1.082,-2.644,.057,.009,.016,.004).rotation.y=.59
+  yield
   // Baño, ducha y vanitorio.
   // El halo del espejo se hornea sobre el porcelanato, en metros.
   // La luz queda fija en el muro durante los desplazamientos de cámara.
@@ -533,25 +545,34 @@ export function buildHome(scene) {
   // Fachada. El riel queda a la vista al retirar los paños y cortinas.
   box(base, ink, 0, .014, 2.84, 7.66, .026, .078, 0, false)
   box(base, metal, 0, .029, 2.84, 7.66, .005, .048, 0, false)
+  yield
   const exterior = glazing({scene, front, white, ink, metal, mesh, box, material, paint, random})
+  yield
   dressHome({base, east, kitchen, ceiling, mesh, round, box, pipe, material, paint, random})
+  yield artReady
   const frame = {mesh, box, walnut, ink, material}
   hangArt(frame, east, 3.771,1.585,1.006,-PI/2,1.72,.978)
   hangArt(frame, bath, -2.384,1.46,-.392,0,.758,.916,true)
   // Agrupar los elementos inmóviles reduce el trabajo por fotograma.
   for (const group of [...groups,exterior]) {
+    yield
     group.updateWorldMatrix(true, true)
     const sets = new Map()
     group.traverse((obj) => {
       if (!obj.isMesh) return
       const key = obj.material.uuid + obj.castShadow
       if (!sets.has(key)) sets.set(key, { mat: obj.material, cast: obj.castShadow, parts: [] })
-      const geo = obj.geometry.index ? obj.geometry.toNonIndexed() : obj.geometry
-      sets.get(key).parts.push(geo.applyMatrix4(obj.matrixWorld))
+      sets.get(key).parts.push(obj.geometry.applyMatrix4(obj.matrixWorld))
     })
     group.clear()
-    for (const { mat, cast, parts } of sets.values()) mesh(group, mergeGeometries(parts), mat, 0, 0, 0, cast)
+    for (const { mat, cast, parts } of sets.values()) {
+      const merged = mergeStatic(parts)
+      // Mantener la interpolación original de la transparencia de los visillos.
+      const sheer = mat.transparent && mat.vertexColors && merged.index
+      mesh(group, sheer ? merged.toNonIndexed() : merged, mat, 0, 0, 0, cast)
+    }
   }
+  profiles.clear()
   function cut(camera, inside, delta, opening = 0) {
     const { x, z } = camera.position
     exterior.visible = inside || (opening>0 && camera.position.y<3.82)

@@ -1,6 +1,7 @@
 // Consulta de la propuesta completa antes de preparar pedidos. El canal con
 // permiso recibe las líneas de su portal juntas, incluidos terceros. La vía
 // pública solo recibe la comuna y se detiene en el carrito de invitado.
+import { validUnits } from '../market/shops.js'
 import { validSource } from '../market/feeds.js'
 import { today, validDate } from '../engine/calendar.js'
 import { launchBrowser } from './browser.js'
@@ -21,7 +22,7 @@ function groupsOf(state){
   for(const {sku,qty,subtotal} of state.quote.lines){
     const item=state.catalog.find(p=>p.sku===sku)
     if(!portals.has(item?.supplier))continue
-    check(item.status!=='excluded' && validSource(item) && [1,2].includes(qty) && pesos(subtotal) && subtotal>0 &&
+    check(item.status!=='excluded' && validSource(item) && validUnits(item,qty) && pesos(subtotal) && subtotal>0 &&
       subtotal===item.price*qty,'Actualiza los productos de la propuesta.')
     if(!groups.has(item.supplier))groups.set(item.supplier,[])
     const lines=groups.get(item.supplier)

@@ -58,11 +58,14 @@ export function createSales(dir, portfolio, day=today) {
       check(prior.sale.unitId===unitId && prior.sale.alias===alias,'Esta solicitud ya corresponde a otra propuesta.',409)
       return prior.sale
     }
-    check(portfolio.get(unitId),'No encontramos el departamento.',404)
+    const unit=portfolio.get(unitId)
+    check(unit,'No encontramos el departamento.',404)
+    // Las visitas anteriores de un registro individual siguen abriendo, pero no se crean nuevas.
+    check(unit.role!=='inversionista','Este registro individual es histórico. Crea la visita desde un proyecto.',409)
     available(unitId)
     check(!Array.from(index.values()).some(r=>r.sale.unitId===unitId && key(r.sale.alias)===key(alias)),
       'Ese alias ya existe en la unidad. Usa otro o abre la propuesta anterior.',409)
-    const id=newId(dir,new Set(portfolio.index().map(row=>row.id)))
+    const id=newId(dir,new Set(portfolio.index({legacy:true}).map(row=>row.id)))
     const at=new Date().toISOString()
     const sale={id,unitId,alias,status:'draft',next:'',version:1,createdAt:at,updatedAt:at,
       saved:null,history:[{status:'draft',at,next:''}]}

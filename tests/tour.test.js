@@ -4,6 +4,7 @@ import { Box3, Vector3 } from 'three'
 import { bySku, catalog, placements } from '../engine/catalog.js'
 import { listings } from '../market/catalog.js'
 import { canVisit, inspection, interiorPath, rooms } from '../public/tour.js'
+import { proposalCamera } from './render-proposal.js'
 
 // Probar todas las variantes a la vez equivale a comprobar la unión de sus huellas.
 const pieces = placements.flatMap(place => [...catalog,...listings]
@@ -16,6 +17,32 @@ function eye([x, y, z, azimuth, elevation, distance]) {
 }
 
 const views = Object.entries({ ...rooms, ...inspection }).map(([name, pose]) => [name, eye(pose)])
+
+test('portada · ambas visitas entran y salen de frente sin invertir la inclinación', () => {
+  const start = proposalCamera(rooms, true, 0)
+  for (const work of [true, false]) {
+    const shot = n => proposalCamera(rooms, work, n)
+    const room = work ? rooms.ventana : rooms.piloto
+    const opening = shot(0)
+    assert.ok(new Vector3(...opening.position).distanceTo(new Vector3(...start.position)) < 1e-6)
+    for (const key of ['yaw', 'pitch', 'fov', 'offsetX', 'offsetY']) assert.equal(opening[key], start[key])
+    assert.deepEqual(shot(135), shot(831))
+    assert.ok(eye(room).distanceTo(new Vector3(...shot(309).position)) < 1e-6)
+    // Comparar el descenso con el ascenso reproducido al revés, a 60 fps.
+    for (const at of [i => 135 + i, i => 831 - i]) {
+      let previous = shot(at(0))
+      for (let i = 1; i <= 174; i++) {
+        const frame = shot(at(i))
+        const [x, y, z] = frame.position
+        assert.ok(Math.abs(frame.yaw - room[3]) < 1e-6)
+        assert.ok(y <= previous.position[1])
+        assert.ok(frame.pitch <= previous.pitch && previous.pitch - frame.pitch < Math.PI / 180)
+        if (y <= 2.6) assert.ok(canVisit(x, z, pieces))
+        previous = frame
+      }
+    }
+  }
+})
 
 test('cada ambiente y ficha conserva un punto de vista libre, incluso con teletrabajo', () => {
   assert.deepEqual(new Set(Object.keys(inspection)), new Set(catalog.map(item => item.kind)))

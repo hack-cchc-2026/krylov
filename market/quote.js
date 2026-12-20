@@ -2,11 +2,13 @@ import { activePlaces } from '../engine/quote.js'
 import { inspectSpace, limits } from '../engine/space.js'
 import { nearby, districts } from './locality.js'
 import { layout, capacities } from './layout.js'
+import { fitsPlacement } from './layout-space.js'
+import { positionFurniture } from '../public/photo/furniture.js'
 
 const localDay = new Intl.DateTimeFormat('en-CA',{ timeZone:'America/Santiago' })
 const pesos = new Intl.NumberFormat('es-CL')
-const qtyOf = kind => ['night','chair'].includes(kind) ? 2 : 1
-const blocked = item => item.availability === 'sold' || item.maxUnits < qtyOf(item.kind)
+// La cantidad de un plano propio sólo se conoce después de distribuirlo.
+const blocked = (item,qty) => item.availability === 'sold' || item.maxUnits < qty
 
 // Preferencias de diseño sobre modelos reales. Para cada paleta se agrupan
 // los acabados principales, los sustitutos y la familia de respaldo.
@@ -53,14 +55,14 @@ function match(item, style) {
   return item.styles.includes(profile.base) ? 2 : 3
 }
 
-export function assess(listings, settings, date, excluded = []) {
+export function assess(listings, settings, date, excluded = [], quantities) {
   return listings.map(item => {
     const expired = item.validUntil && item.validUntil < date || date > localDay.format(new Date(item.checkedAt))
     const local = nearby(item,settings.district)
     const styleRank = match(item,settings.style)
     const matches = styleRank <= (combinations[settings.style] ? 2 : 0)
     const styles = [...new Set([...item.styles,...Object.keys(combinations).filter(key=>match(item,key)<3)])]
-    const status = excluded.includes(item.sku) ? 'excluded' : blocked(item) ? 'sold' :
+    const status = excluded.includes(item.sku) ? 'excluded' : blocked(item,quantities ? quantities[item.kind] ?? 1 : ['night','chair'].includes(item.kind)?2:1) ? 'sold' :
       expired || item.availability !== 'listed' ? 'unknown' : 'listed'
     return { ...item, styles, local, matches, styleRank, status }
   })
@@ -81,10 +83,21 @@ export function rank(a,b, priority) {
     (a.kind === 'sofa' && fit) || price || a.sku.localeCompare(b.sku)
 }
 
+export const compactKinds=['sofa','coffee','desk','chair','dining','night','console']
 export function selection(catalog, settings) {
   const choices = {}
   for (const kind of new Set(catalog.map(i=>i.kind))) {
-    const options = catalog.filter(p=>p.kind===kind).sort((a,b)=>rank(a,b,settings.priority))
+    const largeTable=kind==='dining' && settings.seats===6 && catalog.some(p=>p.kind===kind && p.seats===6)
+    const family=catalog.filter(p=>p.kind===kind)
+    const preferred=family.filter(p=>largeTable?p.seats===6:!p.planSize)
+    const options=(preferred.length?preferred:family).sort((a,b)=>rank(a,b,settings.priority))
+    if(settings.compact && compactKinds.includes(kind) && !settings.locks.includes(kind)){
+      const available=options.filter(item=>!['sold','excluded'].includes(item.status))
+      if(available.length){
+        choices[kind]=available.sort((a,b)=>a.width*a.depth-b.width*b.depth)[0].sku
+        continue
+      }
+    }
     // Al entrar, una sola ficha suplementaria de hoy puede desplazar las
     // ocho paletas de ayer. Conserva la referencia de la paleta hasta la
     // lectura inicial. La propuesta la identifica como pendiente de verificar.
@@ -96,32 +109,57 @@ export function selection(catalog, settings) {
   return choices
 }
 
-export function evaluate(settings, catalog, geometry, onlyQuote=false) {
-  const requested = activePlaces(settings)
-  const {placements,missing} = geometry ? layout(geometry,settings.work) : {placements:requested,missing:[]}
-  function fits(item) {
-    if(!geometry || item.kind==='tv')return true
-    const [w,d,h=geometry.height*100]=capacities[item.kind]
-    return item.width<=w && item.depth<=d && item.height<=h
-  }
-  const byCode = new Map(catalog.map(item=>[item.sku,item]))
+// Los movimientos, la miniatura y el presupuesto parten de las mismas piezas.
+// Cada cama puede tener una medida propia. Las demás comparten una selección
+// por familia y se agrupan por código al calcular cantidades.
+export function distribution(settings,catalog,geometry) {
+  if(!geometry)return {placements:activePlaces(settings),missing:[]}
+  const byCode=new Map(catalog.map(item=>[item.sku,item]))
+  const items=Object.fromEntries(Object.entries(settings.choices).map(([kind,sku])=>[kind,byCode.get(sku)]))
+  const compactBeds=catalog.filter(p=>p.kind==='bed' && p.planSize)
+    .sort((a,b)=>b.width-a.width)
+  const bedChoices=Object.fromEntries(Object.entries(settings.bedChoices ?? {}).map(([id,sku])=>[id,byCode.get(sku)]))
+  return layout(geometry,settings.work,{items,compactBeds,bedChoices,seats:settings.seats,
+    twins:settings.twins,kitchenShape:settings.kitchenShape})
+}
+
+export function evaluate(settings, catalog, geometry, onlyQuote=false, fixedLayout) {
+  const design=fixedLayout ?? distribution(settings,catalog,geometry)
+  const {placements:base,missing,kitchen,omitted}=design
+  const moved=positionFurniture(base,settings.furnitureMoves)
+  const {placements}=moved
+  const byCode=new Map(catalog.map(item=>[item.sku,item]))
+  const bySku=Object.fromEntries(byCode)
   function quote(choices) {
-    const pick = kind => byCode.get(choices[kind])
-    const instances = placements.map(place=>({place,item:pick(place.kind)}))
-    const reasons = geometry ? [] : inspectSpace(instances)
-    if(missing.length) reasons.push('Sin espacio confirmado para '+missing.join(', ')+'. Revisa el plano.')
-    if(geometry) for(const {item} of instances) if(!fits(item)) reasons.push(item.name+' excede el espacio reservado.')
-    const tv = pick('tv'), rack = pick('console')
-    if (rack.width < tv.width || rack.depth < tv.depth || rack.maxWeight && !(tv.weight <= rack.maxWeight))
-      reasons.push('La TV supera las medidas o la carga del rack.')
-    if (settings.keys > settings.deadline) reasons.push('La fecha objetivo es anterior a la entrega de llaves.')
-    const kinds = new Set([...requested.map(p=>p.kind),'tv'])
+    const pick=kind=>byCode.get(choices[kind])
+    const instances=placements.map(place=>({place,item:place.sku?byCode.get(place.sku):pick(place.kind)}))
+    const reasons=geometry ? [] : inspectSpace(instances)
+    if(missing.length)reasons.push('Sin espacio confirmado para '+missing.join(', ')+'. Revisa el plano.')
+    if(!instances.length && !missing.length)reasons.push('Revisa los recintos para ubicar los muebles.')
+    // Una comparación conserva el plano visible. No puede abaratarse una
+    // alternativa retirando muebles para abrirle espacio.
+    if(geometry && !fixedLayout?.archived) {
+      const products={...bySku}
+      for(const kind of Object.keys(choices))products[kind]=pick(kind)
+      if(!fitsPlacement(geometry,placements,products,kitchen))
+        reasons.push('La selección excede el espacio disponible o interrumpe el paso.')
+    }
+    const counts=new Map()
+    const add=item=>counts.set(item,(counts.get(item)??0)+1)
+    for(const {item} of instances)add(item)
+    const tv=pick('tv'),rack=pick('console')
+    if(counts.has(rack)) {
+      add(tv)
+      if(rack.width<tv.width || rack.depth<tv.depth || rack.maxWeight && !(tv.weight<=rack.maxWeight))
+        reasons.push('La TV supera las medidas o la carga del rack.')
+    }
+    if(settings.keys>settings.deadline)reasons.push('La fecha objetivo es anterior a la entrega de llaves.')
     const lines = [], schedule = []
     let total = 0
-    for (const kind of kinds) {
-      const item = pick(kind)
-      const { supplier, seller, sku, status, price } = item
-      const qty = qtyOf(kind), subtotal = qty * price
+    for (const [item,qty] of counts) {
+      const { supplier, seller, sku, kind, price } = item
+      const status=item.maxUnits<qty?'sold':item.status
+      const subtotal = qty * price
       if (status === 'sold') reasons.push(item.name + ' sin disponibilidad web suficiente.')
       if (status === 'excluded') reasons.push(item.name + ' se excluyó para ' + settings.district + '.')
       const line = { sku, kind, qty, subtotal, status }
@@ -143,7 +181,14 @@ export function evaluate(settings, catalog, geometry, onlyQuote=false) {
   const current = quote(settings.choices)
   if (onlyQuote) return current
   const alternatives = {}
-  for (const line of current.lines) {
+  const variable=new Map()
+  for(const {kind,sku} of placements)if(!sku)variable.set(kind,(variable.get(kind)??0)+1)
+  if(variable.has('console'))variable.set('tv',1)
+  for(const line of current.lines) {
+    if(!variable.has(line.kind) || line.sku!==settings.choices[line.kind]) {
+      alternatives[line.kind] ??= []
+      continue
+    }
     alternatives[line.kind] = catalog.filter(p=>p.kind===line.kind && p.sku!==line.sku)
       .sort((a,b)=>rank(a,b,settings.priority))
       .map(({sku})=>{
@@ -154,8 +199,9 @@ export function evaluate(settings, catalog, geometry, onlyQuote=false) {
   // Para varios faltantes o un presupuesto ajustado, buscar el mínimo número
   // de cambios. El costo solo desempata después del estilo y la cercanía.
   let savings = null
-  if (!current.feasible && !missing.length && settings.keys<=settings.deadline) {
-    const groups = current.lines.map(({kind,sku,qty})=>catalog.filter(p=>p.kind===kind && p.status==='listed' && fits(p)
+  if (!current.feasible && !missing.length && variable.size && settings.keys<=settings.deadline) {
+    const groups = [...variable].map(([kind,qty])=>({kind,qty,sku:settings.choices[kind]}))
+      .map(({kind,sku,qty})=>catalog.filter(p=>p.kind===kind && p.status==='listed' && !(p.maxUnits<qty)
       && (!settings.locks.includes(kind) || p.sku===sku)).sort((a,b)=>rank(a,b,settings.priority))
       .map((p,score)=>({kind,sku:p.sku,changed:Number(p.sku!==sku),cost:p.price*qty,score}))
       .sort((a,b)=>a.changed-b.changed))
@@ -163,7 +209,11 @@ export function evaluate(settings, catalog, geometry, onlyQuote=false) {
     for (const options of groups.toReversed()) floor.unshift(floor[0]+Math.min(...options.map(p=>p.cost)))
     let best = Infinity, score = Infinity
     const changes = {}
+    // Los productos distintos por dormitorio ya están fijados. Acotar las
+    // pruebas de ahorro cuando no hay ninguna sustitución razonable.
+    let attempts=0
     function visit(i,spent,count,weight) {
+      if(geometry && ++attempts>4000)return
       if (count>best || count===best && weight>=score || spent+floor[i]>settings.budget) return
       if (i===groups.length) {
         const q = quote({...settings.choices,...changes})
@@ -182,5 +232,8 @@ export function evaluate(settings, catalog, geometry, onlyQuote=false) {
     }
     visit(0,0,0,0)
   }
-  return {market:true, districts, settings, catalog, placements, limits:geometry?capacities:limits, missing, quote:current, alternatives, savings}
+  // Las posiciones manuales se comprueban en la propuesta completa. No
+  // cambian las líneas, las unidades, las alternativas ni el precio.
+  return {market:true, districts, settings, catalog, ...moved, ...(kitchen?{kitchen}:{}), ...(omitted?.length?{omitted}:{}),
+    limits:geometry?capacities:limits, missing, quote:current, alternatives, savings}
 }

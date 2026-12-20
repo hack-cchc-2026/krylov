@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {fileURLToPath} from 'node:url'
 import sharp from 'sharp'
-import {tracePlan,retraceRooms,enclosedArea} from '../public/plan-trace.js'
+import {tracePlan,retraceRooms,enclosedArea,mirrorPlan,mirrorNorth,calibrate,verifyPlan,cropImage} from '../public/plan-trace.js'
 
 async function pixels(source) {
   const {data,info:{width,height}}=await source.ensureAlpha().raw().toBuffer({resolveWithObject:true})
@@ -197,4 +197,93 @@ test('se distinguen tabiques anchos incluso en un recorte pequeño',()=>{
   assert.equal(plan.rooms.length,2)
   assert.equal(plan.width,8)
   assert.equal(plan.depth,6)
+})
+
+test('el espejo conserva el área, los recintos y los grosores, y dos espejos devuelven el plano original',async()=>{
+  const plan=tracePlan(await pixels(sharp(fixture)),65)
+  for(const axis of ['x','z']){
+    const mirrored=mirrorPlan(plan,axis)
+    assert.equal(enclosedArea(mirrored),65)
+    assert.equal(mirrored.rooms.length,plan.rooms.length)
+    assert.equal(mirrored.walls.length,plan.walls.length)
+    assert.deepEqual(mirrored.walls.map(w=>w.thickness),plan.walls.map(w=>w.thickness))
+    assert.notDeepEqual(mirrored.walls,plan.walls)
+    assert.deepEqual(mirrored.rooms.map(r=>r.width*r.depth).sort(),plan.rooms.map(r=>r.width*r.depth).sort())
+    assert.deepEqual(mirrorPlan(mirrored,axis),plan)
+    assert.deepEqual(retraceRooms(mirrored),mirrored.rooms)
+  }
+  // Un recinto en el borde izquierdo pasa al borde derecho.
+  const [left]=plan.rooms.filter(r=>r.x-r.width/2<-4.9)
+  const flipped=mirrorPlan(plan,'x').rooms.find(r=>r.width===left.width && r.depth===left.depth && r.z===left.z)
+  assert.equal(flipped.x,-left.x)
+  assert.throws(()=>mirrorPlan(plan,'y'),/eje/)
+  // El plano original no se modifica y no aparece el cero negativo.
+  assert.ok(!JSON.stringify(mirrorPlan(plan,'x')).includes('-0,') && !Object.is(mirrorPlan(plan,'x').walls[0].x1,-0))
+})
+
+test('el norte se refleja con el mismo eje que el plano',()=>{
+  assert.equal(mirrorNorth(30),330)
+  assert.equal(mirrorNorth(0),0)
+  assert.equal(mirrorNorth(90),270)
+  assert.equal(mirrorNorth(12.5),347.5)
+  assert.equal(mirrorNorth(30,'z'),150)
+  assert.equal(mirrorNorth(180,'z'),0)
+  assert.equal(mirrorNorth(0,'z'),180)
+  for(const axis of ['x','z'])for(const n of [0,17,90,181.25,359.99])assert.equal(mirrorNorth(mirrorNorth(n,axis),axis),n)
+  assert.throws(()=>mirrorNorth(360),/norte/i)
+  assert.throws(()=>mirrorNorth(10,'y'),/eje/)
+})
+
+test('una cota de 10 m sobre el ancho del ejemplo da 65 m² y deja el plano verificado',async()=>{
+  const plan=tracePlan(await pixels(sharp(fixture)),65)
+  const before=verifyPlan(plan,65)
+  assert.equal(before.status,'pending')
+  assert.match(before.reasons.join(' '),/calibrar/)
+  const result=calibrate(plan,{pixels:plan.frame.width,meters:10},plan.frame,65)
+  assert.equal(result.area,65)
+  assert.equal(result.areaDelta,0)
+  assert.deepEqual(result.plan.calibration,{pixels:1000,meters:10})
+  assert.deepEqual(verifyPlan(result.plan,65),{status:'verified',reasons:[]})
+  // El plano de entrada no cambia y la tolerancia es de 0,05 m² o el 1 %.
+  assert.equal(plan.calibration,undefined)
+  assert.equal(verifyPlan(result.plan,65.5).status,'verified')
+  assert.equal(verifyPlan(result.plan,66).status,'pending')
+  // Una cota mal medida (la mitad de la longitud real) se detecta por el área.
+  const wrong=calibrate(plan,{pixels:plan.frame.width,meters:5},plan.frame,65)
+  assert.equal(wrong.area,16.25)
+  assert.equal(wrong.areaDelta,-48.75)
+  assert.match(verifyPlan(wrong.plan,65).reasons.join(' '),/\(16,25 m²\) no coincide con la declarada \(65 m²\)/)
+  for(const bad of [{pixels:0,meters:10},{pixels:100,meters:0},{pixels:100,meters:NaN},{pixels:3,meters:10}])
+    assert.throws(()=>calibrate(plan,bad,plan.frame,65),/cota/)
+  assert.equal(verifyPlan({...result.plan,calibration:{pixels:-1,meters:10}},65).status,'pending')
+})
+
+test('un recorte erróneo del 60 % se traza sin error, pero queda pendiente con su motivo',async()=>{
+  const image=await pixels(sharp(fixture))
+  const {frame}=tracePlan(image,65)
+  const crop=cropImage(image,{x:frame.x-20,y:frame.y-20,width:Math.round(frame.width*.6),height:frame.height+40})
+  assert.equal(crop.width,600)
+  assert.equal(crop.data.length,crop.width*crop.height*4)
+  const plan=tracePlan(crop,65)
+  // La escala se fuerza a la superficie declarada, así que el trazador no avisa del error.
+  near(enclosedArea(plan),65,.05)
+  assert.notEqual(plan.width,10)
+  assert.equal(verifyPlan(plan,65).status,'pending')
+  const measured=calibrate(plan,{pixels:plan.frame.width,meters:6},plan.frame,65)
+  const result=verifyPlan(measured.plan,65)
+  assert.equal(result.status,'pending')
+  assert.match(result.reasons[0],/no coincide con la declarada/)
+  assert.notEqual(measured.areaDelta,0)
+})
+
+test('el recorte asistido copia solo el rectángulo pedido y rechaza los fuera de la imagen',()=>{
+  const image=paper(100,80)
+  image.ink(10,10,20,20,40)
+  const crop=cropImage(image,{x:10,y:10,width:20,height:20})
+  assert.equal(crop.width,20)
+  assert.ok(crop.data.every((v,i)=>i%4===3?v===255:v===40))
+  crop.data[0]=7
+  assert.equal(image.data[4*(10*100+10)],40)
+  for(const rect of [{x:-1,y:0,width:20,height:20},{x:90,y:0,width:20,height:20},{x:0,y:0,width:8,height:20},{x:0,y:0,width:NaN,height:20},undefined])
+    assert.throws(()=>cropImage(image,rect),/recorte/)
 })

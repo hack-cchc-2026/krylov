@@ -1,7 +1,7 @@
 // VTEX documenta la lectura de catálogo y la cotización aislada del carro.
 // https://developers.vtex.com/docs/api-reference/search-api
 // https://developers.vtex.com/docs/api-reference/checkout-api
-import {products,stores,guestUnits,usesDistrict,listing,readPublic as read} from '../market/shops.js'
+import {products,stores,guestUnits,validUnits,usesDistrict,listing,readPublic as read} from '../market/shops.js'
 import { today, validDate, dayAfter } from '../engine/calendar.js'
 import { amount, clean, regionOf } from './delivery.js'
 import { locationOf } from './address.js'
@@ -13,8 +13,9 @@ const clp=n=>Number.isSafeInteger(n) && n>=0 && n<1e12 && n%100===0 ? n/100 : nu
 function catalogItem(supplier,line) {
   if(!Object.hasOwn(stores,supplier)) return null
   const item=products.find(p=>p.sku===line?.sku && p.supplier===supplier && p.url===line.url)
-  if(!item || line.qty!==guestUnits(item) || line.seller!==(item.seller || supplier) || line.supplier!==supplier)return null
-  return item
+  if(!item || !validUnits(item,line.qty) ||
+    (line.qty!==guestUnits(item) && line.subtotal!==line.qty*line.price) || line.seller!==(item.seller || supplier) || line.supplier!==supplier)return null
+  return {...item,qty:line.qty}
 }
 
 // Las consultas de despacho por ficha siguen aisladas por referencia.
@@ -341,7 +342,8 @@ export async function directCartQuote(page,supplier,lines,place) {
   const key=carts.get(page)
   const item=selected(supplier,lines)
   const address=destination(place)
-  checkCart(key && item && address && key.item===item && key.district===place.district &&
+  checkCart(key && item && address && key.item.sku===item.sku && key.item.supplier===supplier &&
+    guestUnits(key.item)===guestUnits(item) && key.district===place.district &&
     lines[0].subtotal===key.price*guestUnits(item) && await unedited(page,item))
   const valid=data=>matchesCart(data,key.id,[{item,price:key.price}]) && data.canEditData && data.items.every(i=>i.availability==='available') &&
     !data.messages.length && !data.shippingData.logisticsInfo.some(l=>l.deliveryWindow)

@@ -1,3 +1,4 @@
+import { spaces } from './room-space.js'
 import { btn, day, icon, money, delta, product, esc } from './ui.js'
 
 const close = btn('home','','close','round','Volver al departamento')
@@ -93,6 +94,48 @@ if(typeof customElements!=='undefined')customElements.define('delivery-district'
   connectedCallback() { bindDistrict(this) }
 })
 
+// Las selecciones se identifican por dormitorio. Se pueden volver a
+// delegar al distribuidor sin perder el resto de la propuesta.
+function roomFurniture(s,data) {
+  const plan=s.unit?.geometry
+  if(!plan || !s.placements?.some(p=>p.id))return ''
+  const {rooms,primary}=spaces(plan)
+  const beds=rooms.filter(room=>room.type==='bedroom' || room.type==='studio')
+    .sort((a,b)=>Number(b===rooms[primary])-Number(a===rooms[primary]) || a.id.localeCompare(b.id))
+  const models=s.catalog.filter(item=>item.kind==='bed').sort((a,b)=>b.width-a.width || b.depth-a.depth)
+  const twin=models.find(m=>m.planSize && m.width<=100)
+  const options=beds.map((room,index)=>{
+    const id=room.id+':bed:0',selected=data.twins?.includes(room.id)?'twins':data.bedChoices?.[id]
+    const active=s.placements.find(p=>p.id===id)
+    const current=active && models.find(m=>m.sku===(active.sku ?? s.settings.choices.bed))
+    const title=room.type==='studio'?'Estudio':index?'Dormitorio '+(index+1):'Dormitorio principal'
+    const cards=models.map(m=>`<option value="${esc(m.sku)}" ${m.sku===selected?'selected':''}>${m.width} × ${m.depth} cm · ${esc(m.name.replace('Cama Europea ',''))} · ${money(m.price)}</option>`).join('')
+    return `<div class="bed-row"><label>${title}<span class="brief-control">
+      <select data-bed-id="${esc(id)}" ${data.locks.includes('bed')?'disabled':''}>
+        <option value="">Automática${current && !selected?' · '+current.width+' × '+current.depth+' cm':''}</option>${cards}
+        ${twin?`<option value="twins" ${selected==='twins'?'selected':''}>Dos camas gemelas · ${twin.width} × ${twin.depth} cm · ${money(2*twin.price)}</option>`:''}
+      </select>${icon('chevron')}</span></label>
+      ${active?`<button type="button" data-action="moveFurniture" data-index="${s.placements.indexOf(active)}" aria-label="Mover cama · ${title}">${icon('orbit')}</button>`:''}</div>`
+  }).join('')
+  const dining=rooms.some(r=>['living','dining','studio'].includes(r.type))
+  const kitchen=rooms.some(r=>['living','kitchen','studio'].includes(r.type))
+  if(!options && !dining && !kitchen)return ''
+  return `<details class="room-furniture"><summary>Muebles y cocina por recinto</summary>
+    ${options}
+    ${dining?`<label>Comedor<span class="brief-control"><select name="seats" ${data.locks.includes('dining')?'disabled':''}>
+      ${[2,4,6].map(n=>`<option value="${n}" ${n===(data.seats??2)?'selected':''}>Hasta ${n} puestos</option>`).join('')}
+    </select>${icon('chevron')}</span></label>`:''}
+    ${kitchen?`<label>Cocina<span class="brief-control"><select name="kitchenShape">
+      <option value="linear">Lineal</option>
+      <option value="l" ${data.kitchenShape==='l'?'selected':''}>En L</option>
+      <option value="island" ${data.kitchenShape==='island'?'selected':''}>Con isla</option>
+    </select>${icon('chevron')}</span></label><small>La cubierta es referencial y queda fuera del precio.</small>`:''}
+    <label>Mobiliario<span class="brief-control"><select name="compact">
+      <option value="false">Según el estilo</option>
+      <option value="true" ${data.compact?'selected':''}>Preferir modelos compactos</option>
+    </select>${icon('chevron')}</span></label>
+  </details>`
+}
 export function preferences(s,data) {
   const options=Object.entries(priorities).map(([key,title])=>
     '<option value="'+key+'" '+(data.priority===key?'selected':'')+'>'+title+'</option>').join('')
@@ -108,12 +151,33 @@ export function preferences(s,data) {
       <div id="district-options" role="listbox" aria-label="Comunas" hidden></div>
     </delivery-district>
     <label>Priorizar<span class="brief-control"><select name="priority">${options}</select>${icon('chevron')}</span></label>
-  </div>`
+  </div>${roomFurniture(s,data)}`
 }
+// Piezas externas, directas y propias (state.quote.externalLines, de la tienda de Clemente).
+// Sin ese campo todo vale cero y las pantallas quedan igual que antes.
+// Los servicios se suman una sola vez: los de las tiendas vienen de los costos preparados y los
+// de las piezas externas, de su propia línea. Los gastos directos son del comprador y van aparte.
+export function externalSummary(q) {
+  const rows=q.externalLines ?? []
+  const known=row=>[row.unitClp===null?null:row.unitClp*row.qty,row.deliveryClp,row.assemblyClp]
+  let external=0,direct=0,pending=0
+  for(const row of rows) {
+    if(row.mode==='owned')continue
+    const parts=known(row)
+    const open=parts.some(n=>n===null || n===undefined) || row.mode==='external' && row.status!=='confirmed'
+    const sum=parts.reduce((n,v)=>n+(v ?? 0),0)
+    if(row.mode==='direct')direct+=sum
+    else {external+=sum;if(open)pending++}
+  }
+  return {external,direct,pending,any:rows.some(r=>r.mode!=='owned')}
+}
+// «Total verificado» solo cuando no queda ningún precio, stock ni costo por confirmar.
+export const priceState=(q,complete=true)=>!q.unverified && complete && q.lines.every(l=>l.status==='listed') && !externalSummary(q).pending
+  ?'Total verificado':'Precio provisional'
 export function marketCost(draft) {
   const {quote:q}=draft
   const oldest = Math.min(...q.lines.map(l=>Date.parse(product(draft,l.sku).checkedAt)))
-  const confirmed = !q.unverified && q.lines.every(l=>l.status==='listed')
+  const confirmed = q.lines.length>0 && !q.unverified && q.lines.every(l=>l.status==='listed')
   return `<div aria-live="polite">
     <div class="installation">${icon('layers')} ${q.units} productos <b>${q.schedule.length} vendedores</b></div>
     ${draft.missing?.length?'<a class="danger" href="/unidades.html?unidad='+esc(draft.unit?.id || draft.id)+'" target="_top">Revisar muros y medidas</a>':''}
@@ -128,9 +192,11 @@ export function marketDock(s) {
   const {quote:q,settings:p,prepared}=s
   const complete = prepared?.orders.every(g=>g.costs)
   const total = complete ? prepared.orders.reduce((sum,g)=>sum+g.costs.delivery+g.costs.assembly,q.total) : q.total
+  const extras=externalSummary(q)
   return `<section class="intro quote">
     <div class="unit-name"><strong>${esc(s.unit?.label || 'Olivo 604')}</strong><small>${q.units} productos · ${p.district}${s.unit?.geometry?' · Plano propio':s.unit?' · Planta referencial':''}</small></div>
-    <div class="all-in"><small>${complete?'Con servicios':'Solo productos'}</small><h1>${money(total)}</h1></div>
+    <div class="all-in"><small>${complete?'Con servicios':'Solo productos'} · ${priceState(q,complete)}</small><h1>${money(total+extras.external)}</h1></div>
+    ${extras.direct?`<div class="install"><small>Gastos directos</small><b>${money(extras.direct)}</b></div>`:''}
     <div class="install"><small>Fecha objetivo</small><b>${day(p.deadline)}</b></div>
     <span class="balance ${!q.feasible||q.unverified?'danger':''}">${!q.feasible?esc(q.reasons[0]):q.unverified?'Precios por verificar':complete?'Costos ingresados por el usuario':'Despacho y montaje por cotizar'}</span>
     ${prepared?btn('print','Guardar PDF','save','change'):btn('edit','Personalizar','tune','change')}

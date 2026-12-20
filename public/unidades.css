@@ -14,7 +14,7 @@ a,button{-webkit-tap-highlight-color:transparent;touch-action:manipulation;displ
 svg{flex:none}
 a:hover,button:hover{color:var(--copper)}
 button:disabled{opacity:.5;cursor:wait}
-button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,.upload:focus-within,.drop:focus-within{outline:2px solid var(--copper);outline-offset:3px}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,.upload:focus-within{outline:2px solid var(--copper);outline-offset:3px}
 input,select{width:100%;border-radius:6px;border:1px solid #153e343d;background:#fffdf8;color:var(--ink);font:570 15px var(--font);height:46px;padding:0 13px;min-width:0}
 input:focus,select:focus{border-color:#264f43;background:white}
 input::placeholder{color:#727970;font-weight:490}
@@ -122,23 +122,9 @@ main{width:min(1340px,100% - 2 * var(--edge));margin:clamp(34px,4.75vh,76px) aut
 #districts>div:hover{background:#15382f0c}
 #districts [aria-selected=true]{background:#e3ece4;color:#12493a}
 #districts p{font-size:13px;color:var(--muted)}
-.segments{
-  display:grid;
-  grid-template-columns:1fr 1fr 1.13fr;
-  gap:3px;
-  margin:var(--section) 0 calc(var(--section) * .78);
-  border:1px solid #15382f0c;
-  background:#ebece4;
-  padding:4px;
-  border-radius:6px;
-}
-.segments button{gap:9px;min-height:calc(var(--field-height) - 8px);color:#556860;border-radius:3px}
-.segments svg{height:17px;width:17px}
-.segments button:hover{color:var(--ink);background:#dfe5db}
-.segments button[aria-pressed=true]{color:var(--ink);box-shadow:0 1px 4px #0b312018,0 0 1px #17352b2e;background:#fffefa}
 #details h3{display:flex;align-items:center;gap:16px;font-size:15px;font-weight:625;margin:var(--section) 0 calc(var(--section) * .49)}
 #details h3:after{content:'';flex:1;height:1px;background:var(--line)}
-.note,.csv p{font-size:12px;color:var(--muted);line-height:1.55}
+.note{font-size:12px;color:var(--muted);line-height:1.55}
 .note{margin-top:15px}
 .bottom{margin-top:var(--section);gap:27px}
 .bottom button{min-width:min(100%,246px);justify-content:space-between}
@@ -196,44 +182,14 @@ main{width:min(1340px,100% - 2 * var(--edge));margin:clamp(34px,4.75vh,76px) aut
   transition:background .16s,border-color .16s;
   padding-inline:18px;
 }
-.upload,.drop{position:relative;cursor:pointer}
+.upload{position:relative;cursor:pointer}
 .upload{display:flex;align-items:center;gap:13px;padding-block:15px}
 .upload>svg{width:22px;height:22px}
 .upload small,.empty a small{display:block;color:var(--muted);margin-top:2px}
-.upload input,.drop input{position:absolute;inset:0;height:100%;width:100%;opacity:0;cursor:pointer}
+.upload input{position:absolute;inset:0;height:100%;width:100%;opacity:0;cursor:pointer}
 .plan-actions button{font-size:12px;gap:4px}
+.plan-actions a[download],.cover-help a[download]{font-size:12px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .plan-actions button:last-child,.remove{color:var(--copper)}
-.drop{justify-items:center;align-content:center;min-height:190px;border:1px dashed #205a4f80;background:#123a3406;border-radius:5px;margin-bottom:15px;padding:16px;text-align:center}
-.drop strong{font-size:16px;overflow-wrap:anywhere}
-.drop svg{width:24px;height:24px}
-.drop:hover,.drop.over,.plan-tools:has(.upload:is(:hover,.over)){border-color:#275446;background:#e9ede3}
-.csv p{margin-top:10px}
-.csv-preview{height:100%;display:flex;flex-direction:column;justify-content:center;gap:clamp(18px,4vh,46px);padding:var(--inset)}
-.csv-preview p:not(.kicker){font-size:14px;color:var(--muted);margin-top:10px}
-.csv-preview>p:not(.kicker){font-size:13px;margin:0}
-.sample-sheet{background:#fffdf7;box-shadow:0 6px 28px #5142350e;border-radius:4px;overflow:hidden;font-size:clamp(11px,.95vw,15px)}
-.sample-sheet>div{padding:14px;display:flex;align-items:center;gap:10px;font-weight:650}
-.sample-sheet table{width:100%;border-collapse:collapse;text-align:left}
-.sample-sheet :is(td,th){padding:13px 5px;border-top:1px solid #122d2717}
-.sample-sheet th{background:#214b40;color:white;font-weight:540}
-.sample-sheet tr>:first-child{padding-left:12px}
-@media(min-width:831px) and (max-width:1179px),(max-width:490px){
-  .csv-preview{padding-inline:18px}
-  .sample-sheet{font-size:clamp(9px,2.4vw,11px)}
-  .sample-sheet :is(th,td){padding:10px 3px}
-  .sample-sheet tr>:first-child{padding-left:6px}
-}
-@media(min-width:831px) and (max-width:980px),(max-width:370px){
-  .sample-sheet{font-size:10px}
-  .sample-sheet :is(th,td){padding-inline:2px}
-  .sample-sheet tr>:first-child{padding-left:5px}
-}
-@media(max-width:340px){
-  .csv-preview{padding-inline:12px}
-  .sample-sheet{font-size:9px}
-}
-@media(min-width:831px) and (max-height:680px){.drop{min-height:160px}}
-
 .filter-search{position:relative}
 .filter-search svg{position:absolute;top:50%;transform:translateY(-50%);left:13px;color:var(--muted)}
 .filter-search input{padding-left:40px}
@@ -285,7 +241,6 @@ main{width:min(1340px,100% - 2 * var(--edge));margin:clamp(34px,4.75vh,76px) aut
 #notice:not(:empty){position:fixed;left:50%;bottom:23px;transform:translateX(-50%);color:var(--paper);background:var(--ink);padding:14px 21px;border-radius:7px;font-size:14px;text-align:center;box-shadow:0 6px 28px #031e1222;max-width:94vw;pointer-events:none}
 @media(max-width:1050px){
   .workspace{grid-template-columns:1.28fr 1fr;gap:32px;--gap:10px;--inset:24px}
-  .segments button{font-size:13px;gap:6px}
   .unit-box>input{padding-inline:11px}
   .unit-box>svg{margin-left:10px;width:17px}
   .unit-box>svg+input{padding-left:7px}
@@ -339,9 +294,6 @@ main{width:min(1340px,100% - 2 * var(--edge));margin:clamp(34px,4.75vh,76px) aut
   .workspace .grid,.unit-dialog .grid{grid-template-columns:1fr 1fr}
   .unit-box>input,.unit-box input[role=combobox]{font-size:16px}
   .unit-field>label{margin-bottom:5px}
-  .segments{gap:1px;padding:3px;margin-block:18px}
-  .segments button{font-size:12px;gap:5px}
-  .segments button svg{width:16px;height:16px}
   .workspace .three{grid-template-columns:1fr 1fr 1.2fr;gap:7px}
   .three label{font-size:11px}
   .unit-box>button svg{width:16px}
@@ -391,9 +343,5 @@ main{width:min(1340px,100% - 2 * var(--edge));margin:clamp(34px,4.75vh,76px) aut
   .empty h2{font-size:28px;margin-bottom:20px}
   .empty a{font-size:24px}
   #notice:not(:empty){width:max-content}
-}
-@media(max-width:420px){
-  .segments button svg{display:none}
-  .segments button{font-size:clamp(11px,3.24vw,13px)}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

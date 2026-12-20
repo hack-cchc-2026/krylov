@@ -11,21 +11,72 @@
 <link rel="stylesheet" href="/shop.css">
 <link rel="stylesheet" href="/procurement.css">
 <link rel="stylesheet" href="/chat.css">
-<link rel="stylesheet" href="/checkout.css">
+<link rel="stylesheet" data-tool="checkout">
 <link rel="stylesheet" href="/brand.css">
-<link rel="stylesheet" href="/destination.css">
-<link rel="stylesheet" href="/logistics.css">
-<link rel="stylesheet" href="/store-check.css">
-<link rel="stylesheet" href="/guest-shops.css">
+<link rel="stylesheet" data-tool="destination">
+<link rel="stylesheet" data-tool="logistics">
+<link rel="stylesheet" href="/delivery-summary.css">
+<link rel="stylesheet" data-tool="store-check">
+<link rel="stylesheet" data-tool="guest-shops">
 <link rel="stylesheet" href="/uf.css">
 <link rel="stylesheet" href="/solar-site.css">
 <link rel="stylesheet" href="/daylight.css">
-<script type="importmap">{"imports":{"three":"/three/three.module.js","three/addons/":"/addons/"}}</script>
+<script type="importmap">{"imports":{"three":"/three/three.module.min.js","three/addons/":"/addons/"}}</script>
 </head>
 <body>
 <div id="stage"></div>
 <main id="app"><div class="loading" role="status"><strong class="brand"><svg aria-hidden="true" viewBox="0 0 31 30" fill="currentColor"><path d="M1 9 6 6v19l-5 3zm8-5L14 1v12l4-2V5l5 3v18l-5-3v-7l-4 2v8l-5 3zm17 6 4 2v17l-4-2z"/></svg>HABITA</strong><span>Preparando el departamento…</span></div></main>
 <div id="notice" role="status"></div>
+<div id="host-items"></div>
+<dialog id="offer-dialog" aria-label="Cotización">
+  <form method="dialog"><strong>Cotización</strong><button type="submit" autofocus>Cerrar</button></form>
+  <div id="host-offers"></div>
+</dialog>
+<section id="voice" aria-label="Conversación por voz" hidden>
+  <div id="voice-result">
+    <div class="voice-summary">
+      <div class="voice-caption" hidden><strong>Inténtalo de nuevo</strong><button type="button" id="voice-dismiss" aria-label="Cerrar ayuda de voz">×</button></div>
+      <output id="voice-output"></output>
+      <form id="voice-quick" hidden>
+        <input aria-label="Instrucción para HABITA" autocomplete="off" maxlength="240" placeholder="Escribe una instrucción…">
+        <button type="submit" aria-label="Probar instrucción"><svg width="18" height="18" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M10 16V4m-6 6 6-6 6 6"/></svg></button>
+      </form>
+      <small id="voice-reference"></small><span id="trial-label"></span>
+    </div>
+    <button type="button" id="trial-undo" hidden><svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" fill="none" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3 2 8l5 5M2 8h10a5 5 0 0 1 0 10h-2"/></svg>Deshacer prueba</button>
+  </div>
+  <output id="voice-step"></output>
+  <button type="button" id="voice-start" data-mode="idle">
+    <svg viewBox="0 0 24 24" width="19" height="20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg>
+    <span class="wave" aria-hidden="true"></span>
+    <span class="voice-progress" aria-hidden="true"></span>
+    <span role="status" id="voice-status">Hablar con HABITA</span>
+    <svg class="stop" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13"/></svg>
+  </button>
+</section>
+<div id="visit-settings" hidden>
+  <button type="button" data-action="write">Escribir o dictar</button>
+  <button type="button" data-action="lighting"></button>
+  <div id="voice-camera" role="group" aria-label="Encuadre del visor">
+    <select id="voice-room" aria-label="Enfocar habitación"></select>
+    <button type="button" aria-label="Alejar cámara" data-zoom="out">−</button>
+    <button type="button" aria-label="Restablecer encuadre" data-zoom="reset">100 %</button>
+    <button type="button" aria-label="Acercar cámara" data-zoom="in">+</button>
+  </div>
+  <label>Respuesta <select id="voice-playback" aria-label="Respuesta de HABITA"><option value="">Solo texto</option></select></label>
+  <details><summary>Privacidad de voz</summary>
+    <p id="voice-settings-privacy">Al hablar, OpenAI recibe el audio de una frase, las categorías y las medidas y precios visibles. Si la voz de HABITA no está configurada, el navegador procesa la frase con su servicio de voz. El dictado usa ese mismo servicio.</p>
+  </details>
+</div>
+<dialog id="voice-consent" aria-labelledby="voice-title" aria-describedby="voice-privacy">
+  <button type="button" id="voice-cancel" aria-label="Cerrar aviso de micrófono">×</button>
+  <div class="consent-symbol" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+  <h2 id="voice-title">Hablar con HABITA</h2>
+  <p id="voice-intro">Di «prueba otro sofá» y verás el cambio en 3D. Puedes cancelar con el mismo botón o con Escape.</p>
+  <p id="voice-privacy">OpenAI recibe el audio de una frase y los datos visibles de los muebles. Sin conexión configurada a OpenAI, se usará el servicio de voz del navegador. Evita datos personales.</p>
+  <div class="consent-actions"><button type="button" id="voice-allow" class="primary">Activar micrófono</button>
+    <button type="button" id="voice-write">Prefiero escribir</button></div>
+</dialog>
 <script type="module" src="/app.js"></script>
 <script type="module" src="/uf.js"></script>
 </body></html>

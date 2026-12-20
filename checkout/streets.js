@@ -26,12 +26,13 @@ export function resolveStreet(input,district,inside){
 
 // Se entregan solo los tramos cercanos al punto para dibujar la vista previa.
 // Proyección local en metros, sin teselas, cookies o servicios de mapas.
-export function streetMap(lat,lon){
+export const streetScale=Object.freeze({lat:111200,lon:92800})
+export function streetMap(lat,lon,{halfWidth=420,halfHeight=245}={}){
   if(lat< -33.478 || lat> -33.421 || lon< -70.64 || lon> -70.55)return []
   const result=[]
   for(const [name,level,geometry] of data().streets) {
-    const path=geometry.map(([x,y])=>[Math.round((x/1e6-lon)*92800),Math.round((lat-y/1e6)*111200)])
-    if(path.some(([x,y])=>Math.abs(x)<=420 && Math.abs(y)<=245))result.push([name,level,path])
+    const path=geometry.map(([x,y])=>[Math.round((x/1e6-lon)*streetScale.lon),Math.round((lat-y/1e6)*streetScale.lat)])
+    if(path.some(([x,y])=>Math.abs(x)<=halfWidth && Math.abs(y)<=halfHeight))result.push([name,level,path])
   }
   return result
 }

@@ -23,33 +23,45 @@ function assemble(part,sku) {
 
 export function furnitureCache() {
   const models=new Map()
-  let started=false
-  function prepare({catalog,settings}) {
-    if(started || typeof Worker==='undefined')return
-    started=true
-    // Primero las alternativas de las colecciones principales. Se envían
-    // solo dimensiones y acabado de la selección comercial local, una vez.
-    const rank=item=>item.supplemental ? 3 : item.secondary ? 2 : Number(item.styles?.[0]===settings.style)
-    const limit=navigator.deviceMemory<=4 ? 30 : 48
-    const variants=catalog.filter(p=>p.url && Object.hasOwn(settings.choices,p.kind) && !models.has(p.sku))
-      .sort((a,b)=>rank(a)-rank(b))
-      .slice(0,limit).map(({sku,kind,width,height,depth,variant,finish})=>
+  // Guardar solo los buffers de las primeras opciones de la ficha abierta.
+  // Los materiales y mallas se crean al probar la pieza, no al mostrar la lista.
+  const prepared=new Map()
+  let worker, requested=[]
+  function stop() {
+    worker?.terminate()
+    worker=null
+  }
+  function prepareAlternatives(state,skus=[]) {
+    if(typeof Worker==='undefined')return
+    const next=state?.market ? [...new Set(skus)].slice(0,3) : []
+    if(next.length===requested.length && next.every((sku,i)=>sku===requested[i]))return
+    stop()
+    requested=next
+    for(const sku of prepared.keys())if(!next.includes(sku))prepared.delete(sku)
+    const variants=next.filter(sku=>!models.has(sku) && !prepared.has(sku))
+      .map(sku=>state.catalog.find(item=>item.sku===sku))
+      .filter(item=>item?.url && item.kind!=='extra')
+      .map(({sku,kind,width,height,depth,variant,finish})=>
         ({sku,kind,width,height,depth,variant,finish,url:true}))
     if(!variants.length)return
-    let worker
     try {
-      worker=new Worker(new URL('./furniture-worker.js',import.meta.url),{type:'module'})
-      worker.onerror=event=>{event.preventDefault();worker.terminate()}
-      worker.onmessage=({data})=>{
-        if(!data)return worker.terminate()
-        // Si la persona ya eligió esta pieza, su modelo local es el válido.
-        if(!models.has(data.sku))models.set(data.sku,assemble(data.model,data.sku))
+      const task=new Worker(new URL('./furniture-worker.js',import.meta.url),{type:'module'})
+      worker=task
+      task.onerror=event=>{event.preventDefault();if(worker===task)stop()}
+      task.onmessageerror=()=>{if(worker===task)stop()}
+      task.onmessage=({data})=>{
+        if(worker!==task)return
+        if(!data)return stop()
+        if(data.ready) {
+          const pending=variants.filter(item=>!models.has(item.sku))
+          if(!pending.length)return stop()
+          try{task.postMessage(pending)}catch{stop()}
+        } else if(!models.has(data.sku))prepared.set(data.sku,data.model)
       }
-      worker.postMessage(variants)
     }catch{
       // Con un navegador sin workers, o con una política que los restringe,
       // se conserva la generación inmediata de cada modelo al seleccionarlo.
-      worker?.terminate()
+      stop()
     }
   }
   function instance(item,tv,style,previous) {
@@ -58,7 +70,11 @@ export function furnitureCache() {
     const tint=item.url && (item.kind==='sofa' || item.kind==='bed') ? style : null
     const key=tv ? item.sku+'+'+tv.sku : item.sku
     if(previous?.name===key && previous.userData.tint===tint)return previous
-    if(!models.has(item.sku))models.set(item.sku,furnished(item))
+    if(!models.has(item.sku)) {
+      const parts=prepared.get(item.sku)
+      models.set(item.sku,parts ? assemble(parts,item.sku) : furnished(item))
+      prepared.delete(item.sku)
+    }
     const mesh=models.get(item.sku).clone()
     mesh.name=key
     mesh.userData.kind=item.kind
@@ -71,5 +87,5 @@ export function furnitureCache() {
     }
     return mesh
   }
-  return {instance,prepare}
+  return {instance,prepareAlternatives}
 }

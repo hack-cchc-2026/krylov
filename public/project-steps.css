@@ -1,0 +1,121 @@
+/* El panel y la maqueta comparten lugar al pasar de una pregunta a otra. */
+.workspace[data-step]:not([data-step=edit]) h1 {
+  font-size:clamp(37px,min(3.9vw,6.1vh),64px);
+  line-height:1.04;letter-spacing:-.045em;outline:none
+}
+.workspace .step-hint {color:var(--muted);margin-top:14px;line-height:1.5;font-size:clamp(14px,1.05vw,17px);text-wrap:pretty;overflow-wrap:anywhere}
+.step-marker {margin-bottom:clamp(22px,3.6vh,44px)}
+.step-marker>div {display:flex;gap:6px}
+.step-marker i {height:3px;border-radius:4px;flex:1;background:#dedfd6}
+.step-marker .done {background:var(--copper)}
+.step-marker .entry-progress {justify-content:space-between}
+.step-marker .entry-progress::before {display:none}
+.workspace .mode-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap);margin-bottom:var(--section)}
+.mode-options button {
+  display:grid;grid-template-columns:1fr auto;justify-items:start;gap:13px;
+  padding:clamp(14px,1.5vw,24px);border:1px solid var(--line);background:#fffefa;
+  border-radius:14px;text-align:left;align-content:start
+}
+.mode-options button>svg:first-child {width:26px;height:26px;color:var(--muted)}
+.mode-options button>svg:last-child {grid-column:2;grid-row:1;border-radius:50%;border:1px solid var(--line);stroke:transparent;width:20px;height:20px;padding:2px}
+.mode-options button[aria-pressed=true]>svg:last-child {background:var(--ink);stroke:white}
+.mode-options button[aria-pressed=true]>svg:first-child {color:var(--ink)}
+.mode-options button span {grid-column:1/-1}
+.mode-options strong {display:block;font-size:clamp(17px,1.35vw,23px);font-weight:625;letter-spacing:-.025em}
+.mode-options small {display:block;color:var(--muted);font-size:13px;margin-top:4px}
+.mode-options button:hover,.type-palette button:hover {border-color:var(--ink);color:var(--ink)}
+.mode-options [aria-pressed=true],.type-palette [aria-pressed=true] {border-color:var(--ink);box-shadow:inset 0 0 0 .5px var(--ink);background:#e8eee6}
+.workspace .bottom .previous {min-width:0;flex:none;color:var(--muted);padding-block:12px}
+.workspace .previous svg {transform:rotate(180deg)}
+.workspace .previous:hover {color:var(--copper)}
+.workspace .start-example {font-size:13px;font-weight:555;color:var(--muted);min-height:36px;margin-top:12px}
+.workspace .start-example:hover {color:var(--copper)}
+.workspace [data-total] {margin-top:14px;font-size:14px;color:var(--muted);font-weight:580}
+.type-tabs {display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;margin-bottom:16px}
+.type-tabs button {font-size:13px;min-height:36px;padding:6px 12px;line-height:1.15;border-radius:var(--pill);gap:5px;overflow-wrap:anywhere}
+.type-tabs button[data-action^="type:"] {border:1px solid var(--line)}
+.type-tabs button[aria-pressed=true] {background:var(--ink);color:var(--paper)}
+.type-tabs button[data-action=remove-type] {margin-left:auto;color:var(--copper)}
+.type-tabs svg {width:16px;height:16px}
+.workspace .grid.type-fields {gap:13px var(--gap)}
+.workspace[data-step=plans] .step-marker {margin-bottom:20px}
+.workspace[data-step=plans] .plan-origin {border-radius:10px;background:#eae9e1;margin:var(--section) 0 0;padding:4px}
+.workspace[data-step=plans] .plan-origin button {border-radius:7px;min-height:34px;font-size:13px;text-align:center}
+.workspace[data-step=plans] .plan-tools {margin-top:12px}
+.workspace[data-step=plans] .plan-status:empty {display:none}
+.workspace[data-step=plans] .plan-status {margin-top:10px}
+.workspace .visual:has(.assignment-sheet) {background:radial-gradient(ellipse at top,#f1f0e9,#e3e1d6);padding:clamp(16px,2vw,34px)}
+.assignment-sheet {display:flex;flex-direction:column;gap:18px;justify-content:center;height:100%}
+.sheet-caption {display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.sheet-caption strong {font-size:clamp(18px,1.7vw,28px);font-weight:605;letter-spacing:-.035em}
+.sheet-caption span,.assignment-sheet p {color:var(--muted);font-size:13px;overflow-wrap:anywhere}
+.matrix-scroll {overflow:auto;min-height:0;overscroll-behavior:contain;border-radius:10px;background:#fffefa}
+.matrix-scroll table {border-collapse:separate;border-spacing:6px;width:100%;table-layout:fixed;min-width:100%}
+.matrix-scroll th,.matrix-scroll td {padding:0}
+.matrix-scroll th {background:#fffefa;position:sticky}
+.matrix-scroll thead th {top:0;z-index:2}
+.matrix-scroll th:first-child {width:60px;left:0;z-index:1}
+.matrix-scroll thead th:first-child {z-index:3;color:var(--muted);font-size:12px}
+.matrix-scroll button {width:100%;display:grid;gap:1px;place-content:center;color:#233c36;min-height:42px;border-radius:7px}
+.matrix-scroll th button {background:#f1f1ea;color:#455851}
+.matrix-scroll td button {min-height:64px;background:hsl(var(--type-color) 30% 89%);padding:5px 8px}
+.matrix-scroll button:hover,.matrix-scroll button:focus-visible {outline:1.5px solid var(--ink);outline-offset:-2px}
+.matrix-scroll td strong {font-size:14px;font-weight:660;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.matrix-scroll td small {font-size:12px;color:#49534e}
+.type-palette {display:grid;gap:9px;max-height:38vh;overflow:auto;padding:4px}
+.type-palette button {display:flex;text-align:left;gap:14px;padding:12px 16px;border-radius:12px;border:1px solid var(--line);background-color:#fffefa}
+.type-palette i {background:hsl(var(--type-color) 32% 74%);width:20px;height:20px;border-radius:50%;flex:none}
+.type-palette span {flex:1;overflow-wrap:anywhere;display:grid;gap:2px}
+.type-palette b,.type-palette small {font-size:12px;color:var(--muted);font-weight:550}
+.type-palette button[aria-pressed=false] svg {visibility:hidden}
+.type-palette button[aria-pressed=true] {background:#eef1e9}
+.review .step-marker {margin-bottom:22px}
+.review h1:focus {outline:none}
+@media(min-width:831px) and (max-height:800px){
+  .workspace[data-step=plans] .step-marker {margin-bottom:12px}
+  .workspace[data-step=plans] .step-hint {margin-top:9px}
+  .workspace[data-step=plans] .grid.type-fields {row-gap:7px}
+  .workspace[data-step=plans] .type-tabs {margin-bottom:8px}
+  .workspace[data-step=plans] .plan-origin button {min-height:28px}
+}
+@media(max-width:830px){
+  .workspace[data-step]:not([data-step=edit]) h1 {font-size:clamp(30px,7.5vw,42px)}
+  .step-marker {margin-bottom:20px}
+  .workspace .step-hint {margin-top:9px}
+  .workspace .start-example {order:4;margin:8px 0 0;align-self:center}
+  .workspace[data-step=project] .visual:not(.drawing) {order:5}
+  .workspace[data-step=structure] .visual:not(.drawing) {order:2}
+  .workspace[data-step=assign] .visual:not(.drawing) {height:auto;order:2;padding:13px}
+  .workspace[data-step=assign] .matrix-scroll {max-height:49dvh}
+  .assignment-sheet {gap:10px}
+  .assignment-sheet p {font-size:12px}
+  .type-palette {max-height:26dvh;gap:5px}
+  .type-palette button {padding:8px 12px}
+  .type-tabs button {font-size:12px;padding-inline:9px}
+  .workspace .mode-options {gap:9px}
+  .mode-options button {padding:13px;gap:9px}
+  .mode-options small {font-size:12px}
+  .workspace[data-step=plans] .plan-origin {align-self:start}
+  .workspace[data-step=plans] .plan-origin button {font-size:12px;padding-inline:10px}
+}
+@media(prefers-reduced-motion:no-preference){
+  .workspace[data-step]:not([data-step=edit]) .heading,.assignment-sheet,.review .property-summary {animation:enter-step .24s ease-out}
+  @keyframes enter-step {from{opacity:0;transform:translateY(6px)}}
+}
+/* La lista deja libre el botón Continuar al escribir la comuna. */
+.workspace[data-step=project] #districts {top:auto;bottom:calc(100% - 14px);max-height:min(242px,32vh)}
+.matrix-scroll table {min-width:calc(66px + var(--columns) * 88px)}
+@media(max-width:540px){
+  .matrix-scroll table {border-spacing:4px;min-width:calc(48px + var(--columns) * 64px)}
+  .matrix-scroll th:first-child {width:42px}
+  .matrix-scroll td button {min-height:52px;padding-inline:4px}
+  .matrix-scroll td strong,.matrix-scroll th button {font-size:12px}
+  .matrix-scroll td small {font-size:11px}
+}
+.workspace .reuse-plan {display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--muted)}
+.reuse-plan select {width:auto;max-width:48%;margin-left:auto;height:40px;border-radius:9px;font-size:13px}
+.unit-dialog .unit-box select {border:none;background:transparent}
+@media(max-width:700px) {
+  .review.property-card .step-marker {order:-3;margin-bottom:3px}
+  .review.property-card .entry-progress {margin-bottom:8px}
+}

@@ -1,4 +1,4 @@
-import {libraryCover} from './site-header.js'
+import {connectHeader} from './site-header.js'
 import {esc,icon,money} from './ui.js'
 import {marketStyles} from './styles.js'
 import {salesIntent,storeBrief} from './design-brief.js'
@@ -17,11 +17,9 @@ const fold=s=>s.toLowerCase().normalize('NFD').replace(/\p{Mark}/gu,'').trim()
 const heading=(id,label,title)=>`<div class="dialog-top"><div><p class="eyebrow">${esc(label)}</p><h2 id="${id}">${esc(title)}</h2></div>
   <button type="button" class="close" data-close aria-label="Cerrar">${icon('close')}</button></div>`
 const fieldSelect=options=>`<span class="select">${options}${icon('chevron')}</span>`
-const unitLink=`<a data-units href="/unidades.html">${icon('layers')}Ver unidades</a>`
 const createButton=`<button class="primary" data-new-sale>${icon('plus')}Nueva propuesta</button>`
 let units,sales,selected='',filter='',search='',timer
 const byId=new Map()
-document.querySelector('.site-scene').innerHTML=libraryCover().image
 async function api(path,action){
   const response=await fetch('/api/'+path,action?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(action)}:{cache:'no-store'})
   if(!response.headers.get('content-type')?.includes('application/json'))throw Error('No se pudo abrir la sala de ventas.')
@@ -39,6 +37,12 @@ function locationFor(sale){
   if(selected)query.set('unidad',selected)
   if(sale)query.set('propuesta',sale.id)
   history.replaceState(null,'',location.pathname+(query.size?'?'+query:''))
+  connectHeader()
+}
+function designUrl(id){
+  const view=new URL('/?s='+id+'&vista=planta',location.origin)
+  if(!selected)view.searchParams.set('desde','propuestas')
+  return view
 }
 const winner=id=>sales.find(s=>s.unitId===id && s.status==='reserved')
 function firstAvailable(){
@@ -72,10 +76,9 @@ function welcome(){
     <div class="intro">
       <p class="eyebrow">Sala de ventas</p>
       <h1>${ready?'Una unidad.<br>Varios compradores.':'Empieza con<br>tu proyecto.'}</h1>
-      <p>${ready?'Guarda un diseño y un presupuesto por comprador. Programa el próximo contacto y registra quién reservó la unidad.':'Carga los departamentos por piso o desde un CSV. Después podrás diseñar con cada comprador y seguir sus propuestas.'}</p>
-      ${ready?`${picker()}<div class="actions">${createButton}${unitLink}</div>`:
-        `<div class="actions"><a class="primary" href="/unidades.html?nuevo=proyecto">Cargar proyecto ${icon('arrow')}</a>
-          <a href="/unidades.html?nuevo=departamento">Agregar un departamento ${icon('open')}</a></div>`}
+      <p>${ready?'Guarda un diseño y un presupuesto por comprador. Programa el próximo contacto y registra quién reservó la unidad.':'Carga una unidad o los pisos de un proyecto. Después podrás diseñar con cada comprador y seguir sus propuestas.'}</p>
+      ${ready?`${picker()}<div class="actions">${createButton}</div>`:
+        `<div class="actions"><a class="primary" href="/unidades.html?nuevo=proyecto">Cargar proyecto ${icon('arrow')}</a></div>`}
     </div>${comparison()}
   </section>`
   const sample=main.querySelector('.sample')
@@ -95,7 +98,7 @@ function render(){
   main.innerHTML=`<section class="book">
     <div class="title-line">
       <div><p class="eyebrow">Sala de ventas</p><h1>Propuestas</h1></div>
-      <div class="actions">${unitLink}${!current && firstAvailable()?createButton:''}</div>
+      <div class="actions">${!current && firstAvailable()?createButton:''}</div>
     </div>
     <div class="scope">
       ${picker()}
@@ -195,7 +198,7 @@ function newSale(prefill=''){
     busy(form,true)
     try{
       const {sale}=await api('sales',{type:'create',unitId,alias,requestId:key})
-      const view=new URL('/?s='+sale.id+'&vista=planta',location.origin)
+      const view=designUrl(sale.id)
       if(text){
         try{storeBrief(sale.id,text)}catch{
           error.textContent='El borrador quedó guardado. El navegador impidió enviar el texto. Cópialo y abre el diseño desde la sala.'
@@ -229,7 +232,7 @@ function showDetails(s){
   const statusOptions=Object.entries(actions).map(([id,title])=>`<option value="${id}" ${id===current?'selected':''} ${id==='reserved' && (!saved||other)?'disabled':''}>${title}</option>`).join('')
   detail.innerHTML=`<form autocomplete="off">
     ${heading('sale-title',u.label+' · '+u.district,s.alias)}
-    <a class="design" data-view-design href="/?s=${s.id}&amp;vista=planta">
+    <a class="design" data-view-design href="${esc(designUrl(s.id).href)}">
       ${style?`<img src="/atelier/thumbs/${saved.style}.webp" alt="">`:icon('plan')}
       <span>${saved?`<b>${style.title} · ${money(saved.total)}</b><small>Tope ${money(saved.budget)}${saved.work?' · Con escritorio':''}</small><small>Guardada el ${stamp(saved.at)}</small>`:'<b>Diseño sin guardar</b>'}
       <span class="view">${saved?'Abrir':'Continuar'} en 3D ${icon('open')}</span></span>

@@ -1,5 +1,5 @@
 import { btn, day, esc, icon, money, product, ref } from './ui.js'
-import { cartPanel } from './checkout.js'
+import { externalSummary, priceState } from './shop.js'
 
 const stamp = new Intl.DateTimeFormat('es-CL', {
   timeZone: 'America/Santiago', dateStyle: 'short', timeStyle: 'short',
@@ -42,7 +42,7 @@ function orderLine(s, sku, sidebar) {
     </div>
     <div class="order-cost"><b>${money(subtotal)}</b>
       ${s.prepared ? '' : sidebar ? btn(action+':'+sku, label, '', 'omit-item', label+' '+esc(item.name)+' para '+esc(s.settings.district))
-        : btn('pick:' + esc(item.kind), 'Cambiar', '', 'line-edit', 'Cambiar ' + esc(item.name))}
+        : btn(item.kind==='bed' && s.placements?.some(p=>p.sku===sku) ? 'pickBed:'+esc(sku) : 'pick:' + esc(item.kind), 'Cambiar', '', 'line-edit', 'Cambiar ' + esc(item.name))}
     </div>
   </li>`
 }
@@ -142,6 +142,7 @@ function summary(s,sidebar=false) {
   const delivery = fees.reduce((sum,c) => sum + c.delivery, 0)
   const assembly = fees.reduce((sum,c) => sum + c.assembly, 0)
   const ready=fees.length && !pending
+  const extras=externalSummary(q)
   const refresh=prepared?'':btn('refresh','Actualizar','refresh','exact','Actualizar precios y disponibilidad')
   const top=sidebar ? `<div class="order-heading"><span>Total de la propuesta<small>${q.units} productos · Sin servicios</small></span><strong>${money(q.total)}</strong></div>` :
     `<div class="quote-value"><div><span>Subtotal de productos</span><strong>${money(q.total)}</strong></div>
@@ -149,7 +150,10 @@ function summary(s,sidebar=false) {
   return `<div class="order-summary">
     ${top}
     ${ready ? `${costLine({delivery, assembly})}
-      <div class="order-heading order-total"><span>Total con servicios</span><strong>${money(q.total+delivery+assembly)}</strong></div>` : ''}
+      <div class="order-heading order-total"><span>Total con servicios</span><strong>${money(q.total+delivery+assembly+extras.external)}</strong></div>` : ''}
+    <small class="price-state">${priceState(q,ready)}</small>
+    ${extras.any?`<div class="order-heading"><span>Piezas externas<small>Incluidas en el total, con su despacho y armado</small></span><strong>${extras.pending?'Por confirmar':money(extras.external)}</strong></div>`:''}
+    ${extras.direct?`<div class="order-heading"><span>Gastos directos<small>Los paga el comprador, aparte del total</small></span><strong>${money(extras.direct)}</strong></div>`:''}
     ${sidebar?`<small>${esc(settings.district)} · Fecha objetivo ${day(settings.deadline)}</small>
     <small>${prepared?'Verifica stock y entrega en cada tienda.':'Stock en destino y despacho por confirmar.'}</small>
     <div class="order-date"><small>${prepared ? 'Preparados' : 'Precios consultados'} · ${stamp.format(verified)}</small>${refresh}</div>`:
@@ -162,6 +166,14 @@ function summary(s,sidebar=false) {
     ${!prepared && s.excluded.length ? `<details class="omitted"><summary>Excluidos en ${esc(settings.district)} · ${s.excluded.length}</summary>
       ${s.excluded.map(code => btn('restore:'+code, 'Volver a incluir '+esc(product(s,code).name), 'undo')).join('')}</details>` : ''}
     ${prepared ? `<p>${saved ? saved + ' de ' + count + ' pedidos con número registrado.' : 'Registra el número de cada pedido después de comprar.'}</p>` : ''}
+  </div>`
+}
+
+function deliveryPanel(s) {
+  return `<div class="logistics" data-delivery="${s.version}">
+    <details class="route-box">
+      <summary>${icon('truck')}<span>Verificar stock y despacho<small>${esc(s.settings.district)} · Fecha objetivo ${day(s.settings.deadline)}</small></span>${icon('chevron')}</summary>
+    </details>
   </div>`
 }
 
@@ -184,9 +196,10 @@ export function ordersPanel(s) {
       ${s.unit.geometry?(s.unit.geometry.scale==='area'?'Escala estimada por superficie. ':'Escala según ancho ingresado. '):'Se usa Olivo 604 como referencia. '}
       Confirma medidas, accesos y conexiones antes de comprar.</details>`:''}
     ${summary(s)}
+    ${s.omitted?.length?'<p class="order-plan">Queda fuera de la propuesta · '+esc(s.omitted.join(', '))+'.</p>':''}
     ${s.configured && !prepared?btn('catalog','Buscar alternativas en 12 tiendas'+icon('arrow'),'tune','open-catalog'):''}
-    ${s.configured && !orders(s).some(o=>o.reference)?'<div class="logistics" data-delivery="'+s.version+'"></div>':''}
-    ${prepared ? cartPanel(s) : ''}
+    ${s.configured && !orders(s).some(o=>o.reference)?deliveryPanel(s):''}
+    ${prepared?.orders.some(o=>!o.reference) ? '<section class="store-carts" data-carts></section>' : ''}
     ${breakdown(s, false)}
     </div>
     <div class="order-actions${prepared ? ' ready' : ''}">${actions}</div>`

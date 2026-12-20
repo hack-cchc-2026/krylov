@@ -119,7 +119,8 @@ test('reformulaciones, negaciones y ahorro con el total de la vivienda', async (
 })
 
 function call(name, args, id = 'abc') {
-  return Response.json({output: [{type: 'function_call', call_id: id, name, arguments: JSON.stringify(args)}]})
+  return Response.json({usage:{input_tokens:200,output_tokens:10,input_tokens_details:{cached_tokens:100}},
+    output: [{type: 'function_call', call_id: id, name, arguments: JSON.stringify(args)}]})
 }
 
 async function withModel(context, handler, text, {state, preview} = fixture()) {
@@ -138,6 +139,8 @@ const empty = { budget: null, keys: null, deadline: null, work: null, keep: [], 
 
 test('contrato Responses con simulación, observación, revisión y selección del borrador viable', async context => {
   let steps = 0
+  const logs = []
+  context.mock.method(console, 'log', line => logs.push(line))
   const result = await withModel(context, async (url, options) => {
     assert.equal(url, 'https://api.openai.com/v1/responses')
     assert.equal(options.headers.Authorization, 'Bearer simulada')
@@ -166,6 +169,8 @@ test('contrato Responses con simulación, observación, revisión y selección d
     return call('select', {index})
   }, 'Necesito un rincón donde usar el notebook. Si es necesario, reduce el tamaño del sofá.')
   assert.equal(steps, 3)
+  assert.equal(logs.length, 3)
+  assert.ok(logs.every(line=>line.includes('Agente de texto · 210 tokens') && !line.includes('simulada')))
   assert.equal(result.mode, 'ai')
   assert.deepEqual(result.patch, {work: true, choices: {sofa: 'S2'}})
   assert.match(result.message, /2\.950\.000/)

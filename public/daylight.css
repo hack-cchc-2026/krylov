@@ -14,8 +14,9 @@
 }
 #app .actions .sun-trigger svg { display:block; width:18px; height:18px; }
 body.exploring.near #app .sun-trigger {border-color:#ffffff80; background:#191a1926}
-#app .actions .sun-trigger:is(.simulating,[aria-expanded=true]) {
-  color:#fff; background:#17362d; border-color:#ffffff60;
+#app .actions .sun-trigger:is(.simulating,[aria-expanded=true]),
+body #app .actions .sun-trigger:is(.simulating,[aria-expanded=true]) {
+  color:#fff; background:#17362d; border-color:#17362d; box-shadow:none;
 }
 #app .actions .sun-trigger.simulating svg {color:#ffd19e}
 #daylight button {padding:0; font-size:13px; font-weight:570; min-height:32px; line-height:1.25; gap:5px; color:inherit}

@@ -1,0 +1,179 @@
+/* La ficha flota sobre la misma escena. Solo las superficies visibles reciben gestos. */
+#photoEdit[hidden], #adjustHere[hidden], #photoEdit [hidden] { display:none !important }
+#photoEdit, #adjustHere {
+  --forest:#143e33; --soft:#ebeee7; --line:#203f3420; --paper:#fffdf8f5;
+  --shadow:0 6px 28px #13251e22,0 2px 4px #13251e14;
+  position:fixed; box-sizing:border-box; color:#17342c;
+  font:550 14px/1.3 var(--font); font-variant-numeric:tabular-nums;
+}
+#photoEdit { inset:0; pointer-events:none; padding:0; margin:0 }
+#photoEdit * { box-sizing:border-box }
+#photoEdit fieldset { margin:0; border:0; padding:0; min-width:0 }
+#photoEdit button, #photoEdit input, #photoEdit select {
+  color:inherit; font:inherit; min-width:0; background:none; border:0; margin:0; padding:0;
+}
+#photoEdit button, #photoEdit select, #adjustHere { cursor:pointer }
+#photoEdit button, #adjustHere {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px; font-weight:600;
+  border-radius:12px; min-height:40px; padding:0 12px; white-space:nowrap;
+  transition:background-color .14s,color .14s;
+}
+#photoEdit svg, #adjustHere svg { flex:none }
+#photoEdit button:hover:not(:disabled), #adjustHere:hover { background:#e7ede5 }
+#photoEdit button:active:not(:disabled) { background:#dbe5dc }
+#photoEdit :is(button,select,input):focus-visible, #adjustHere:focus-visible {
+  outline:2px solid #af592f; outline-offset:2px;
+}
+#photoEdit :disabled { opacity:.55; cursor:default }
+#photoEdit .round { width:40px; flex:none; padding:0; border-radius:50% }
+#adjustHere, #photoEdit .edit-actions button, .asset-card, .photo-tools, #photoOptions {
+  pointer-events:auto; background:var(--paper); box-shadow:var(--shadow);
+  border:1px solid #fff9; backdrop-filter:blur(20px);
+}
+#adjustHere { top:86px; right:var(--edge,24px); min-height:44px; padding:0 16px; border-radius:24px }
+.edit-bar {
+  position:absolute; top:max(22px,env(safe-area-inset-top)); left:var(--edge,24px); right:var(--edge,24px);
+  display:flex; align-items:flex-start; justify-content:space-between; gap:14px; z-index:2;
+}
+.asset-card { position:relative; display:flex; align-items:center; gap:11px; min-width:0; padding:10px 8px 10px 11px; border-radius:19px }
+.asset-icon {
+  width:42px; height:42px; display:grid; place-items:center; background:#e2ebdf; color:#22533e;
+  border-radius:13px; flex:none;
+}
+.asset-icon svg { width:24px; height:24px }
+.asset-text { min-width:0; max-width:min(38vw,360px) }
+#photoEdit #photoRename { padding:0; min-height:24px; max-width:100%; justify-content:flex-start; border-radius:5px }
+#photoTitle { font-size:17px; font-weight:650; letter-spacing:-.025em; text-overflow:ellipsis; overflow:hidden }
+#photoRename svg { width:15px; color:#416259 }
+#photoEdit #photoName {
+  width:100%; min-width:min(32vw,230px); height:26px; background:white;
+  font-weight:620; font-size:16px; padding:1px 6px; border:1px solid #89a696; border-radius:5px;
+}
+#photoEdit #photoName[aria-invalid=true] { border:2px solid #a23c1e }
+.asset-detail { color:#53665c; font-size:12px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.asset-detail span { margin:0 3px }
+#photoOptions { position:absolute; top:calc(100% + 8px); right:0; padding:5px; border-radius:16px }
+#photoEdit #photoOptions button { display:flex; width:100%; justify-content:flex-start; font-size:13px }
+#photoRemove { color:#9d401e!important }
+#photoEdit #photoMore { width:34px }
+.edit-actions { display:flex; gap:8px; flex:none }
+#photoEdit .edit-actions button { border-radius:99px; min-height:44px; padding:0 18px }
+#photoEdit #photoApply { background:var(--forest); color:#fff; border-color:#ffffff25 }
+#photoEdit #photoApply:hover:not(:disabled) { background:#235847 }
+.photo-dock {
+  position:absolute; bottom:max(22px,env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+  width:min(492px,calc(100% - 28px)); display:flex; flex-direction:column; align-items:center; gap:10px;
+}
+#photoMessage {
+  color:#fff; background:#142821cf; font-size:13px; font-weight:540;
+  border-radius:20px; padding:7px 14px; max-width:100%; text-align:center; text-wrap:balance;
+}
+#photoMessage[data-issue] { background:#82391bef }
+.photo-tools { border-radius:23px; padding:9px; width:100% }
+.photo-modes, .tool-row, .scale-row, .nudge { display:flex; align-items:center; gap:5px }
+#photoEdit .photo-modes [data-tool] { transition:none; flex:auto; padding:0 9px; gap:6px; border-radius:15px; min-height:44px }
+#photoEdit .photo-modes button[data-tool][aria-pressed=true] { background:var(--forest); color:white }
+#photoEdit kbd { font:550 11px/1.35 var(--font); opacity:.78; border:1px solid #80988d99; padding:1px 4px; border-radius:5px }
+.tool-rule { height:22px; border-left:1px solid var(--line); margin:0 2px }
+.tool-row { border-top:1px solid var(--line); padding:9px 3px 1px; margin-top:9px; gap:12px; justify-content:space-between }
+.room-select { flex:1; min-width:0; display:flex; position:relative; align-items:center; border-radius:12px; background:var(--soft) }
+#photoEdit #photoRoom {
+  appearance:none; flex:1; height:40px; padding:0 31px 0 38px; border-radius:12px;
+  font-size:13px; font-weight:600; text-overflow:ellipsis; overflow:hidden;
+}
+.room-select svg { position:absolute; left:11px; pointer-events:none }
+.room-select svg:last-child { left:auto; right:12px; width:13px; transform:rotate(90deg) }
+#photoEdit .nudge button { width:42px; background:var(--soft); padding:0; touch-action:none }
+#photoEdit .nudge button:hover { background:#d5e1d4 }
+[data-nudge=ArrowUp] svg { transform:rotate(-90deg) }
+[data-nudge=ArrowDown] svg { transform:rotate(90deg) }
+[data-nudge=ArrowLeft] svg { transform:rotate(180deg) }
+#photoEdit input[type=range] { accent-color:#1e5945; cursor:pointer; flex:1; height:38px; touch-action:pan-y }
+#photoEdit .measure {
+  display:flex; align-items:center; gap:4px; background:#fff; border:1px solid #cbd5cc;
+  padding:0 9px; border-radius:11px; font-size:14px; min-width:0; color:#52685d;
+}
+#photoEdit .measure input {
+  appearance:textfield; width:100%; height:38px; color:var(--forest); font-size:16px; font-weight:600;
+}
+#photoEdit .measure:has([aria-invalid=true]) { border-color:#a23c1e; background:#fff2eb }
+#photoEdit .measure:focus-within { outline:2px solid #276550 }
+#photoEdit .measure input:focus-visible { outline:none }
+#photoEdit .measure input::-webkit-inner-spin-button, #photoEdit .measure input::-webkit-outer-spin-button {appearance:none}
+#photoEdit #photoAngle { width:53px; text-align:right }
+[data-row=rotate] { padding-left:12px }
+[data-row=size] { display:block }
+.scale-row { gap:12px; padding-left:7px }
+#photoRatio { font-size:14px; white-space:nowrap }
+#photoEdit #photoExact { background:var(--soft); font-size:13px }
+#photoExact svg { width:13px; transform:rotate(90deg) }
+#photoExact[aria-expanded=true] svg { transform:rotate(-90deg) }
+.photo-measures { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-top:8px }
+.photo-measures label { font-size:12px; font-weight:600 }
+.photo-measures span { margin-top:4px }
+@media (max-width:760px) {
+  #adjustHere { top:66px; right:12px; font-size:12px; min-height:40px; padding:8px 10px; gap:5px }
+  .edit-bar { top:max(12px,env(safe-area-inset-top)); left:11px; right:11px; gap:9px; align-items:center }
+  .asset-card { padding:8px 5px 8px 12px; border-radius:15px; gap:3px }
+  .asset-icon, .edit-actions span { display:none }
+  .asset-text { max-width:calc(100vw - 178px) }
+  #photoTitle { font-size:15px }
+  .asset-detail { font-size:11px; letter-spacing:-.01em }
+  .edit-actions { gap:6px }
+  #photoEdit .edit-actions button { width:42px; padding:0; min-height:42px }
+  #photoEdit #photoName { min-width:0 }
+  #photoOptions { left:0; right:auto; width:max-content }
+}
+@media (max-width:525px) {
+  #photoEdit kbd { display:none }
+  .photo-dock { width:calc(100% - 16px); bottom:max(10px,env(safe-area-inset-bottom)); gap:8px }
+  .photo-tools { padding:6px; border-radius:20px }
+  #photoEdit .photo-modes [data-tool] { font-size:13px; padding:0 6px; gap:5px; min-height:42px }
+  .tool-row { margin-top:6px; padding:6px 1px 0; gap:6px }
+  .nudge,.photo-modes { gap:1px }
+  #photoEdit .nudge button { width:36px; border-radius:10px; margin-left:2px }
+  #photoEdit #photoRoom { padding:0 23px 0 10px; font-size:12px }
+  .room-select svg:first-child, .tool-rule { display:none }
+  .room-select svg:last-child { right:8px; width:11px }
+  #photoMessage { font-size:12px; padding:6px 12px }
+}
+@media (max-width:355px) {
+  #photoEdit .photo-modes [data-tool] { font-size:12px; padding:0 5px; gap:4px }
+  #photoEdit .photo-modes [data-tool] svg { display:none }
+  #photoEdit .nudge button { width:32px }
+  .asset-detail span, .asset-detail { font-size:10px }
+}
+@media (prefers-reduced-motion:reduce) {
+  #photoEdit button, #adjustHere { transition:none }
+}
+@media (max-height:525px) {
+  .edit-bar { top:7px }
+  .photo-dock { bottom:6px; gap:4px }
+  .photo-tools { padding:5px 8px; border-radius:18px; max-height:43dvh; overflow:auto }
+  .tool-row { padding-top:5px; margin-top:5px }
+  #photoMessage:not([data-issue]) { display:none }
+}
+#photoEdit #photoRename:disabled { opacity:1; cursor:default }
+#photoEdit .view-switch {
+  pointer-events:auto; flex:none; display:flex; align-items:center; gap:2px;
+  padding:4px; border-radius:24px; background:var(--paper); box-shadow:var(--shadow);
+  position:absolute; left:50%; transform:translateX(-50%);
+}
+#photoEdit .view-switch button { min-height:36px; border-radius:20px; padding:0 15px; font-size:13px }
+#photoEdit .view-switch button[aria-pressed=true] { color:white; background:var(--forest) }
+#photoEdit .view-switch svg { width:17px; height:17px }
+@media (min-width:761px) {
+  .asset-card { max-width:calc(50% - 105px) }
+  .asset-text { overflow:hidden }
+}
+@media (max-width:760px) {
+  #photoEdit .view-switch { top:calc(100% + 8px) }
+  #photoEdit .view-switch button { min-height:33px; padding:0 12px }
+}
+@media (max-height:525px) {
+  #photoEdit .view-switch { top:0 }
+  #photoEdit .view-switch button { min-height:33px; padding:0 10px }
+  #photoEdit .view-switch svg { display:none }
+  .asset-card { max-width:calc(50% - 55px) }
+  .asset-text { overflow:hidden }
+}
