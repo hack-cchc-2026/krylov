@@ -216,13 +216,20 @@ function deliveredPrice(rate,original) {
     <small>Incluye ${money(rate.cost)} de despacho${difference}</small>
   </div>`
 }
-export function marketDetail(s,kind,option,after,rates,fromQuote=false) {
-  const sku = s.settings.choices[kind]
+export function marketDetail(s,kind,option,after,rates,fromQuote=false,sku=s.settings.choices[kind]) {
+  const line=s.quote.lines.find(l=>l.sku===sku && l.kind===kind)
+  if(!line)return `<div class="row">${btn('review','Cotización','chevron','quote-back')}${close}</div>
+    <p>Esta pieza ya no está en la propuesta.</p>`
+  const {qty}=line
+  const alternatives=sku===s.settings.choices[kind]?s.alternatives[kind] ?? []:[]
+  const alternative=alternatives.find(a=>a.sku===option)
+  if(!alternative) {
+    option=''
+    after=false
+  }
   const locked = s.settings.locks.includes(kind)
   const item = product(s,after?option:sku)
-  const alternative = s.alternatives[kind].find(a=>a.sku===option)
-  const qty=s.quote.lines.find(l=>l.kind===kind).qty
-  const choices = s.alternatives[kind].map(a=>{
+  const choices = alternatives.map(a=>{
     const p=product(s,a.sku)
     return `<button type="button" data-action="compare:${p.sku}" class="line ${p.sku===option?'selected':''}">
       <span>${esc(p.name)}<small>${esc(p.finish)} · ${p.width.toLocaleString('es-CL')} cm</small>
@@ -234,8 +241,9 @@ export function marketDetail(s,kind,option,after,rates,fromQuote=false) {
   const rate=rates?.get(item.sku)
   const status = item.status==='listed'?'':'danger'
   const url = item.image
-  const header=fromQuote?btn('review','Cotización','chevron','quote-back','Volver a la cotización'):
-    `<small class="kicker">${esc(s.unit?.label || 'Olivo 604')} · ${qty} ${qty>1?'unidades':'unidad'}</small>`
+  const units=qty+(qty>1?' unidades':' unidad')
+  const header=fromQuote?btn('review','Cotización · '+units,'chevron','quote-back','Volver a la cotización'):
+    `<small class="kicker">${esc(s.unit?.label || 'Olivo 604')} · ${units}</small>`
   return `<div class="row">${header}${close}</div>
     <h2 class="product-title">${esc(item.name)}</h2>
     <div class="product-shop">
@@ -258,9 +266,9 @@ export function marketDetail(s,kind,option,after,rates,fromQuote=false) {
         ${btn('accept','Aceptar cambio','check','primary wide','',locked||item.status!=='listed'||!alternative.feasible)}`:''}
       ${!after||locked?btn('lock',locked?'Liberar selección':'Conservar esta pieza','lock','soft wide'):''}
       ${original.status==='excluded' ? btn('restore:'+sku,'Volver a incluir '+esc(original.name),'undo','wide')
-        : !after && !locked ? `<div class="exclude-piece">
+        : !after && !locked ? `<div class="exclude-piece" data-qty="${qty}">
           ${btn('exclude:'+esc(sku),'Excluir de mi propuesta','minus','wide')}
-          <small>Solo para esta unidad en ${esc(s.settings.district)}, sin modificar el inventario de la tienda.</small>
+          <small>Solo en esta propuesta. El inventario de la tienda se mantiene.</small>
         </div>` : ''}
       ${kind==='console'?btn('pick:tv','Ver televisor','console','wide'):''}
       ${!locked && s.discoveryKinds?.includes(kind)?btn('catalog:'+kind,'Buscar en tiendas'+icon('arrow'),'tune','open-catalog'):''}

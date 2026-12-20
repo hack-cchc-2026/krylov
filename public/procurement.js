@@ -143,10 +143,11 @@ function summary(s,sidebar=false) {
   const assembly = fees.reduce((sum,c) => sum + c.assembly, 0)
   const ready=fees.length && !pending
   const extras=externalSummary(q)
-  const refresh=prepared?'':btn('refresh','Actualizar','refresh','exact','Actualizar precios y disponibilidad')
+  const dated=Number.isFinite(verified.getTime())
+  const refresh=prepared || !q.lines.length?'':btn('refresh','Actualizar','refresh','exact','Actualizar precios y disponibilidad')
   const top=sidebar ? `<div class="order-heading"><span>Total de la propuesta<small>${q.units} productos · Sin servicios</small></span><strong>${money(q.total)}</strong></div>` :
     `<div class="quote-value"><div><span>Subtotal de productos</span><strong>${money(q.total)}</strong></div>
-      <div class="quote-time"><time title="${stamp.format(verified)}">${checkedAt(verified,prepared)}</time>${refresh}</div></div>`
+      <div class="quote-time">${dated?`<time title="${stamp.format(verified)}">${checkedAt(verified,prepared)}</time>`:''}${refresh}</div></div>`
   return `<div class="order-summary">
     ${top}
     ${ready ? `${costLine({delivery, assembly})}
@@ -156,7 +157,7 @@ function summary(s,sidebar=false) {
     ${extras.direct?`<div class="order-heading"><span>Gastos directos<small>Los paga el comprador, aparte del total</small></span><strong>${money(extras.direct)}</strong></div>`:''}
     ${sidebar?`<small>${esc(settings.district)} · Fecha objetivo ${day(settings.deadline)}</small>
     <small>${prepared?'Verifica stock y entrega en cada tienda.':'Stock en destino y despacho por confirmar.'}</small>
-    <div class="order-date"><small>${prepared ? 'Preparados' : 'Precios consultados'} · ${stamp.format(verified)}</small>${refresh}</div>`:
+    <div class="order-date">${dated?`<small>${prepared ? 'Preparados' : 'Precios consultados'} · ${stamp.format(verified)}</small>`:''}${refresh}</div>`:
     `<small class="quote-scope">${itemCount(q.units)} · ${count===1?'1 vendedor':count+' vendedores'}${ready?'':' · Sin despacho ni armado'}</small>
     <small class="printed">${esc(settings.district)} · Fecha objetivo ${day(settings.deadline)} · Stock y entrega por verificar</small>`}
     ${fees.length && pending ? `<small>Faltan los costos de ${pending === 1 ? '1 vendedor' : pending+' vendedores'}.</small>` : ''}
@@ -182,7 +183,7 @@ export function ordersPanel(s) {
   const actions = prepared
     ? (orders(s).some(group => group.reference) ? '' : btn('reopen', 'Volver a editar', 'edit')) +
       btn('print', 'Guardar PDF', 'save', 'primary')
-    : btn('prepare','<span>Preparar pedidos</span><small>Sin compra ni reserva</small>'+icon('arrow'),'', 'primary wide', '', !configured || !quote.feasible)
+    : btn('prepare','<span>Preparar pedidos</span><small>Sin compra ni reserva</small>'+icon('arrow'),'', 'primary wide', '', !configured || !quote.lines.length || !quote.feasible)
   const heading=prepared?'Pedidos preparados':'Cotización'
   const unit=s.unit?.label || 'Olivo 604'
   return `<div class="row order-top">
@@ -198,7 +199,7 @@ export function ordersPanel(s) {
     ${summary(s)}
     ${s.omitted?.length?'<p class="order-plan">Queda fuera de la propuesta · '+esc(s.omitted.join(', '))+'.</p>':''}
     ${s.configured && !prepared?btn('catalog','Buscar alternativas en 12 tiendas'+icon('arrow'),'tune','open-catalog'):''}
-    ${s.configured && !orders(s).some(o=>o.reference)?deliveryPanel(s):''}
+    ${s.configured && orders(s).length && !orders(s).some(o=>o.reference)?deliveryPanel(s):''}
     ${prepared?.orders.some(o=>!o.reference) ? '<section class="store-carts" data-carts></section>' : ''}
     ${breakdown(s, false)}
     </div>

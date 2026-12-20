@@ -19,12 +19,24 @@ export function validMove(move) {
     Number.isFinite(move.angle) && move.angle>=0 && move.angle<360
 }
 
-export function positionFurniture(placements,moves) {
+// Numerar antes de filtrar evita que la segunda silla herede la identidad
+// de la primera. No se cambian los objetos de la distribución compartida.
+export function activeFurniture(placements,removed) {
+  if(!removed?.length)return placements
+  const hidden=new Set(removed)
+  return placements.flatMap((place,i)=>{
+    const id=furnitureKey(placements,i)
+    return hidden.has(id)?[]:[place.id?place:{...place,id}]
+  })
+}
+
+export function positionFurniture(all,moves,removed) {
+  const placements=activeFurniture(all,removed)
   if(!moves || !Object.keys(moves).length)return {placements}
   // Las reservas del olivo y la cocina siguen ancladas al departamento.
   // Tampoco se debe mutar la distribución compartida de la unidad piloto.
   return {basePlacements:placements,placements:placements.map((place,i)=>{
-    const move=moves[furnitureKey(placements,i)] ?? moves[legacyFurnitureKey(placements,i)]
+    const move=moves[furnitureKey(placements,i)] ?? (removed?.length?undefined:moves[legacyFurnitureKey(placements,i)])
     return move ? {...place,x:move.x,z:move.z,angle:move.angle} : place
   })}
 }

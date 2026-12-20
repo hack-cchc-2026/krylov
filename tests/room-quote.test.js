@@ -9,6 +9,7 @@ import {discover} from '../market/discovery.js'
 import {baskets} from '../checkout/index.js'
 import {readRosenCart} from '../checkout/stores.js'
 import {separateKitchen} from './separate-kitchen.js'
+import {marketDetail} from '../public/shop.js'
 
 const id='prueba'
 const beds=s=>s.placements.filter(p=>p.kind==='bed')
@@ -70,6 +71,40 @@ test('una cama en stock impide preparar dos unidades de la misma referencia',asy
   assert.equal(blocked.prepared,null)
   assert.equal(blocked.quote.lines.find(l=>l.kind==='bed').status,'sold')
   assert.match(blocked.notice,/disponibilidad/)
+})
+
+test('la retirada de un modelo respeta las camas de otro SKU y congela solo posiciones activas',async t=>{
+  const {store,start,act}=session(t)
+  const [primary,secondary]=beds(start)
+  const sku=secondary.sku
+  assert.ok(sku && sku!==start.settings.choices.bed)
+  const chair=start.placements.find(p=>p.kind==='chair')
+  const one=await act(start,'configure',{removedFurniture:[chair.id]})
+  const group=one.placements.filter(p=>(p.sku ?? one.settings.choices[p.kind])===sku).map(p=>p.id)
+  const patch={removedFurniture:[...one.settings.removedFurniture,...group]}
+  const next=await act(one,'configure',patch)
+  assert.deepEqual(beds(next),[primary])
+  assert.equal(next.quote.lines.find(l=>l.kind==='chair').qty,1)
+  assert.ok(!next.quote.lines.some(l=>l.sku===sku))
+  assert.deepEqual(store.thumbnail(id).placements,next.placements)
+  const ready=await act(next,'prepare')
+  assert.ok(ready.prepared)
+  assert.deepEqual(store.get(id).placements,next.placements)
+  assert.deepEqual(store.thumbnail(id).placements,next.placements)
+  assert.deepEqual([...baskets(ready).values()].flat().map(i=>i.sku).sort(),next.quote.lines.map(l=>l.sku).sort())
+  const restored=await act(await act(ready,'reopen'),'undo')
+  assert.deepEqual(restored.placements,one.placements)
+  assert.deepEqual(restored.settings.removedFurniture,[chair.id])
+})
+
+test('la ficha muestra las unidades del SKU seleccionado aunque otra cama aparezca primero',t=>{
+  const {start}=session(t)
+  const [first,second]=start.quote.lines.filter(l=>l.kind==='bed')
+  const state={...start,quote:{...start.quote,lines:[{...second,qty:2},first]}}
+  assert.match(marketDetail(state,'bed'),/1 unidad</)
+  const html=marketDetail(state,'bed','',false,null,true,second.sku)
+  assert.match(html,/2 unidades/)
+  assert.ok(html.includes('data-action="exclude:'+second.sku+'"'))
 })
 
 test('tallas por recinto y puestos rechazan códigos, recintos o cantidades ajenas y respetan bloqueos',async t=>{

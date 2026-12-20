@@ -3,7 +3,7 @@ import { inspectSpace, limits } from '../engine/space.js'
 import { nearby, districts } from './locality.js'
 import { layout, capacities } from './layout.js'
 import { fitsPlacement } from './layout-space.js'
-import { positionFurniture } from '../public/photo/furniture.js'
+import { activeFurniture, positionFurniture } from '../public/photo/furniture.js'
 
 const localDay = new Intl.DateTimeFormat('en-CA',{ timeZone:'America/Santiago' })
 const pesos = new Intl.NumberFormat('es-CL')
@@ -56,6 +56,11 @@ function match(item, style) {
 }
 
 export function assess(listings, settings, date, excluded = [], quantities) {
+  if(!quantities && settings.removedFurniture?.length) {
+    quantities={}
+    for(const {kind} of activeFurniture(activePlaces(settings),settings.removedFurniture))
+      quantities[kind]=(quantities[kind]??0)+1
+  }
   return listings.map(item => {
     const expired = item.validUntil && item.validUntil < date || date > localDay.format(new Date(item.checkedAt))
     const local = nearby(item,settings.district)
@@ -126,16 +131,17 @@ export function distribution(settings,catalog,geometry) {
 export function evaluate(settings, catalog, geometry, onlyQuote=false, fixedLayout) {
   const design=fixedLayout ?? distribution(settings,catalog,geometry)
   const {placements:base,missing,kitchen,omitted}=design
-  const moved=positionFurniture(base,settings.furnitureMoves)
+  const moved=positionFurniture(base,settings.furnitureMoves,settings.removedFurniture)
   const {placements}=moved
   const byCode=new Map(catalog.map(item=>[item.sku,item]))
   const bySku=Object.fromEntries(byCode)
   function quote(choices) {
     const pick=kind=>byCode.get(choices[kind])
-    const instances=placements.map(place=>({place,item:place.sku?byCode.get(place.sku):pick(place.kind)}))
+    const instances=placements.map(place=>({place,item:byCode.get(place.sku ?? choices[place.kind])}))
     const reasons=geometry ? [] : inspectSpace(instances)
     if(missing.length)reasons.push('Sin espacio confirmado para '+missing.join(', ')+'. Revisa el plano.')
-    if(!instances.length && !missing.length)reasons.push('Revisa los recintos para ubicar los muebles.')
+    if(!instances.length && !missing.length)reasons.push(settings.removedFurniture?.length?
+      'No quedan productos en la propuesta.':'Revisa los recintos para ubicar los muebles.')
     // Una comparación conserva el plano visible. No puede abaratarse una
     // alternativa retirando muebles para abrirle espacio.
     if(geometry && !fixedLayout?.archived) {

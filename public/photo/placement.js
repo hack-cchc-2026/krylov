@@ -45,7 +45,7 @@ function footprint(width,depth,angle) {
 // Una referencia externa respeta las reservas para las variantes de cada
 // producto y la ropa de cama, tanto si se mueve la foto como la otra pieza.
 function reservedSize(state,place,item) {
-  const [w=0,d=0]=place.id && item ? [] : state.limits?.[place.kind] ?? []
+  const [w=0,d=0]=place.roomId && item ? [] : state.limits?.[place.kind] ?? []
   const bed=place.kind==='bed'
   const width=Math.max(w,item?.width||0),depth=Math.max(d,item?.depth||0)
   return {width:width && width+(bed?24:0),depth:depth && depth+(bed?18:0)}
@@ -63,7 +63,7 @@ export function passages(plan,{edges,spans}) {
 
 function occupied(state,shape,reserve,active) {
   const boxes=[]
-  const gap=active?.id ? .026 : .04
+  const gap=active?.roomId ? .026 : .04
   function add(x,z,width,depth,angle=0,door=false,kitchen=false,margin=gap) {
     boxes.push({x,z,door,kitchen,margin,...footprint(width,depth,angle)})
   }
@@ -74,7 +74,7 @@ function occupied(state,shape,reserve,active) {
       const c=(a+b)/2
       const door=spans.includes(edge) && isDoor(edge)
       const window=!door && spans.includes(edge) && ['sofa','console','washer','fridge'].includes(active?.kind)
-      const margin=window ? 0 : active?.id ? .034 : .04
+      const margin=window ? 0 : active?.roomId ? .034 : .04
       add(alongZ?d:c,alongZ?c:d,b-a+t,door?1.56:window?1.14:t,alongZ?Math.PI/2:0,door,false,margin)
     }
   }

@@ -73,9 +73,35 @@ function retainMoves(settings,placements) {
   settings.furnitureMoves=Object.fromEntries(Object.entries(settings.furnitureMoves).filter(([id])=>keys.has(id)))
 }
 
+function applyRemovals(current,next,placements) {
+  const removed=next.removedFurniture
+  const prior=new Set(current.removedFurniture)
+  const places=new Map(placements.map((p,i)=>[furnitureKey(placements,i),p]))
+  const protectedPiece=kind=>current.locks.includes(kind) || next.locks.includes(kind)
+  for(const id of removed) {
+    // Una plaza puede faltar temporalmente al cambiar de estilo o de tamaño.
+    if(prior.has(id))continue
+    const place=places.get(id)
+    check(place,'El mueble no está en esta distribución.')
+    check(!protectedPiece(place.kind) && !(place.kind==='console' && protectedPiece('tv')),
+      'Primero libera la pieza protegida.')
+  }
+  if(!removed.length || !next.furnitureMoves)return
+  // Traducir los movimientos antiguos en la distribución íntegra. Después
+  // del filtro, una dirección por índice podría apuntar a otro ejemplar.
+  const aliases=new Map(placements.map((_,i)=>[legacyFurnitureKey(placements,i),furnitureKey(placements,i)]))
+  const moves={}
+  for(const [key,move] of Object.entries(next.furnitureMoves)) {
+    const id=aliases.get(key) ?? key
+    check(places.has(id),'El mueble no está en esta distribución.')
+    if(!removed.includes(id))moves[id]=move
+  }
+  next.furnitureMoves=moves
+}
+
 function configure(state, patch, preview, geometry) {
   const current = state.settings
-  check(record(patch) && Object.keys(patch).every(k=>['photoModel','photoModels','furnitureMoves'].includes(k) ||
+  check(record(patch) && Object.keys(patch).every(k=>['photoModel','photoModels','furnitureMoves','removedFurniture'].includes(k) ||
     geometry && ['seats','bedChoices','twins','kitchenShape','compact'].includes(k) || Object.hasOwn(current,k)),'Ajuste desconocido.')
   if ('photoModel' in patch) check(validPhotoModel(patch.photoModel),'Revisa el modelo de la foto.')
   if ('photoModels' in patch) {
@@ -86,7 +112,9 @@ function configure(state, patch, preview, geometry) {
   }
   if ('furnitureMoves' in patch) check(record(patch.furnitureMoves) &&
     Object.values(patch.furnitureMoves).every(validMove),'Revisa las posiciones y los giros de los muebles.')
-  const next = {...current,...patch}
+  const next = {removedFurniture:[],...current,...patch}
+  check(Array.isArray(next.removedFurniture) && new Set(next.removedFurniture).size===next.removedFurniture.length,
+    'Revisa la lista de muebles retirados.')
   check(!next.photoModels?.length || next.photoModel===null,'Revisa la lista de muebles agregados.')
   if('seats' in patch)check(geometry && [2,4,6].includes(next.seats),'Elige 2, 4 o 6 puestos.')
   if('kitchenShape' in patch)check(geometry && ['linear','island','l'].includes(next.kitchenShape),'Revisa el tipo de cocina.')
@@ -188,13 +216,16 @@ function configure(state, patch, preview, geometry) {
     }
     if(resize && next.furnitureMoves && !patch.furnitureMoves)retainMoves(next,state.design.placements)
   }
+  if('removedFurniture' in patch || next.removedFurniture.length)
+    applyRemovals(current,next,state.design?.placements ?? distribution(next,state.items,geometry).placements)
   if (!preview) state.history.push(current)
   state.settings=next
   state.configured=true
 }
 
 function snapshot(state,geometry) {
-  const {id,today,settings,version,items,configured,history,prepared,notice}=state
+  const {id,today,version,items,configured,history,prepared,notice}=state
+  const settings={removedFurniture:[],...state.settings}
   const excluded=state.exclusions?.[settings.district] || []
   const catalog=assess(items,settings,today,excluded,geometry?{}:undefined)
   return { id,today,version,configured,prepared,notice,excluded,discoveryKinds:[...new Set(products.map(p=>p.kind))],canUndo:!prepared && !!history.length,
@@ -202,7 +233,7 @@ function snapshot(state,geometry) {
 }
 function start(id,day,items,district='Ñuñoa') {
   const settings = { budget:3000000, keys:day, deadline:nextFriday(day), work:false, district,
-    priority:'style',style:'natural',locks:[],choices:{} }
+    priority:'style',style:'natural',locks:[],choices:{},removedFurniture:[] }
   settings.choices=selection(assess(items,settings,day),settings)
   return { id,today:day,version:1,items,settings,history:[],prepared:null,configured:false }
 }
@@ -243,7 +274,7 @@ export function createMarketStore(dir, reader=createReader(), clock=today, getPr
     const {style,choices,furnitureMoves}=state.settings
     const design=state.frozenDesign ?? state.design ?? (state.prepared && geometry?
       archivedOrder(geometry,state.settings.work):distribution(state.settings,state.items,geometry))
-    const {placements}=positionFurniture(design.placements,furnitureMoves)
+    const {placements}=positionFurniture(design.placements,furnitureMoves,state.settings.removedFurniture)
     const scene={geometry,placements,...(design.kitchen?{kitchen:design.kitchen}:{})}
     if(!sample && !state.configured)return {...scene,items:[]}
     const codes=new Set(placements.map(p=>p.sku ?? choices[p.kind]))
@@ -253,15 +284,18 @@ export function createMarketStore(dir, reader=createReader(), clock=today, getPr
         ({sku,kind,name,width,height,depth,variant,finish,url:!!url}))
     return {...scene,items,style}
   }
-  function read(id) {
+  function read(id,preview=false) {
     let state=load(id)
     const day=clock()
     const unit=getUnit(id)
     const revision=unit?digest(unit):undefined
     if (!state) {
       const initial=start(id,day,inventory(unit),unit?.district)
-      save({...initial,revision,planRevision:planDigest(unit?.geometry)})
-      state=load(id)
+      state={...initial,revision,planRevision:planDigest(unit?.geometry)}
+      if(!preview) {
+        save(state)
+        state=load(id)
+      }
     }
     let changed=revision!==state.revision
     if(changed) {
@@ -291,7 +325,7 @@ export function createMarketStore(dir, reader=createReader(), clock=today, getPr
     }
     if(changed) {
       state.version++
-      save(state)
+      if(!preview)save(state)
     }
     return state
   }
@@ -303,10 +337,11 @@ export function createMarketStore(dir, reader=createReader(), clock=today, getPr
     const result=current(state)
     if(!patch)return result
     const {furnitureMoves}=result.settings
+    const all=state.design?.placements ?? result.placements
     if(patch.bedChoices)for(const [id,sku] of Object.entries(patch.bedChoices))
-      check(result.placements.some(p=>p.id===id && p.sku===sku),'Esa cama no cabe en el dormitorio. Elige una medida menor.')
+      check(all.some(p=>p.id===id && p.sku===sku),'Esa cama no cabe en el dormitorio. Elige una medida menor.')
     if(patch.twins)for(const room of patch.twins)
-      check(result.placements.some(p=>p.id===room+':bed:1'),'Falta espacio para dos camas y su paso central. Elige una sola cama.')
+      check(all.some(p=>p.id===room+':bed:1'),'Falta espacio para dos camas y su paso central. Elige una sola cama.')
     if(patch.kitchenShape && patch.kitchenShape!=='linear')
       check(result.kitchen?.extension,'No queda paso suficiente para esa cocina. Prueba otra forma o muebles compactos.')
     // La generación puede devolver una pieza grande sin un lugar inicial.
@@ -320,7 +355,7 @@ export function createMarketStore(dir, reader=createReader(), clock=today, getPr
       const slots=new Map()
       placements.forEach((_,index)=>{
         slots.set(furnitureKey(placements,index),index)
-        slots.set(legacyFurnitureKey(placements,index),index)
+        if(!result.settings.removedFurniture.length)slots.set(legacyFurnitureKey(placements,index),index)
       })
       for(const [key,move] of Object.entries(furnitureMoves)) {
         const index=slots.get(key)
@@ -333,7 +368,7 @@ export function createMarketStore(dir, reader=createReader(), clock=today, getPr
     return result
   }
   function preview(id,patch) {
-    const state=read(id)
+    const state=read(id,true)
     check(!state.prepared,'Vuelve a editar para cambiar la selección.',409)
     configure(state,patch,true,getUnit(id)?.geometry)
     return checked(state,patch,true)

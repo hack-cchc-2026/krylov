@@ -119,11 +119,18 @@ try {
   await action('pick:sofa').click()
   const original = await read()
   const sku=original.settings.choices.sofa
-  const exclude=action('exclude:'+sku)
+  const exclude=page.locator('.exclude-piece [data-action="exclude:'+sku+'"]')
   const restore=action('restore:'+sku)
   await exclude.waitFor()
   await shot('excluir')
-  await exclude.click()
+  // La restricción por comuna corresponde al proveedor. La retirada del
+  // comprador se prueba en la sala con sesión real de clemente-ui.js.
+  const restrict=async state=>{
+    const response=await page.request.post(root+'/api/'+state.id,{headers:{Origin:root},
+      data:{type:'exclude',sku,version:state.version}})
+    assert.ok(response.ok(),await response.text())
+  }
+  await restrict(original)
   await restore.waitFor()
   await shot('resultado')
   if(!live && await page.locator('aside.issue').count() && original.quote.unverified)await action('refresh').waitFor()
@@ -141,7 +148,7 @@ try {
     await action('review').click()
     await order.locator('summary').click()
     await action('pick:sofa').click()
-    await exclude.click()
+    await restrict(restored)
     await action('accept').click()
     await page.locator('.quote').waitFor()
     const changed=await read()

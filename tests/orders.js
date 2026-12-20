@@ -84,7 +84,6 @@ try {
   await buyer.locator('.preview-price').filter({hasText:'Concón'}).waitFor()
   await district.fill('Las Condes')
   await buyer.locator('select[name=priority]').selectOption('near')
-  await buyer.locator('input[name=work]').check()
   await buyer.locator('.preview-price').waitFor()
   await shot('preferencias')
   await buyer.locator('form#request button[type=submit]').click()
@@ -94,7 +93,8 @@ try {
   report.initialSubtotal=chosen.quote.total
   assert.equal(chosen.settings.district,'Las Condes')
   assert.equal(chosen.settings.priority,'near')
-  assert.equal(chosen.quote.units,15)
+  assert.equal(chosen.settings.work,false)
+  assert.equal(chosen.quote.units,13)
   const sellers=vendor.locator('[name=seller]')
   await sellers.selectOption('Rosen Chile')
   assert.equal(await vendor.locator('.order-group:visible').count(),1)

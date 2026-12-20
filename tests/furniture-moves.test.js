@@ -116,6 +116,30 @@ test('las reservas de una foto y un mueble comercial funcionan en ambos sentidos
   await assert.rejects(save({photoModel:huge}),{status:400})
 })
 
+test('retirar la silla libera su ubicación para una foto propia que nunca se cobra',async t=>{
+  const {id,unit,store,save,reopen}=setup(t)
+  const base=store.thumbnail(unit.id,true)
+  const before=await save({furnitureMoves:{'chair:1':free}})
+  const [first,second]=before.placements.filter(p=>p.kind==='chair')
+  const removedFurniture=[first.id]
+  const one=await save({removedFurniture})
+  assert.deepEqual(one.placements.filter(p=>p.kind==='chair'),[second])
+  assert.deepEqual(one.settings.furnitureMoves,{[second.id]:free})
+  assert.deepEqual(reopen().thumbnail(id).placements,one.placements)
+  assert.deepEqual(store.thumbnail(unit.id,true),base)
+  const photo={...photoModel,transform:{...free,...size}}
+  await assert.rejects(save({photoModel:photo}),/espacio/)
+  const without=await save({removedFurniture:[...removedFurniture,second.id]})
+  assert.deepEqual(without.settings.furnitureMoves,{})
+  const own=await save({photoModel:photo})
+  assert.deepEqual(own.quote,without.quote)
+  await assert.rejects(save({removedFurniture:[],furnitureMoves:{[second.id]:free}}),/espacio/)
+  assert.deepEqual(reopen().get(id),own)
+  const cleared=await save({photoModel:null})
+  assert.deepEqual(cleared.quote,without.quote)
+  assert.deepEqual(cleared.settings.removedFurniture,[first.id,second.id])
+})
+
 test('retirar el escritorio retira su posición y deshacer recupera la instancia desplazada',async t=>{
   const {id,store,save}=setup(t)
   const move={x:0,z:-1.5,angle:19}

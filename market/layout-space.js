@@ -156,7 +156,7 @@ export function siteFor(plan) {
 
 export function fitsPlacement(plan,placements,items,kitchen) {
   const site=siteFor(plan),boxes=[]
-  if(placements.filter(p=>p.kind==='chair').length>4 &&
+  if(placements.some(p=>p.kind==='dining') && placements.filter(p=>p.kind==='chair').length>4 &&
     !(items.dining?.width>=items.chair?.width*2+22))return false
   for(const part of [kitchen,kitchen?.extension])if(part)
     boxes.push(footprint({...part,kind:'kitchen'},part.width,part.depth))

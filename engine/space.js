@@ -72,10 +72,10 @@ export function inspectSpace(instances) {
     }
     placed.push({ item, rect })
   }
-  // La mesa se eleva en la escena para apoyarse sobre la alfombra. También
-  // se debe rechazar una mesa totalmente separada, aunque no haya intersección.
+  // Sin alfombra la mesa se apoya en el suelo y conserva las mismas holguras.
+  const rugs=placed.filter(p=>p.item.kind==='rug')
   for (const { item, rect } of placed) {
-    if (item.kind === 'coffee' && !placed.some(p => p.item.kind === 'rug' && inside(rect, p.rect)))
+    if (item.kind === 'coffee' && rugs.length && !rugs.some(p => inside(rect, p.rect)))
       reasons.add('La mesa de centro no queda completa sobre la alfombra.')
   }
   return [...reasons]
