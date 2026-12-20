@@ -87,9 +87,15 @@ test('la portada local conserva la sesión, los dos planos y las visitas de voz 
       assert.equal(draft.settings.style,'olive')
       assert.equal((await (await get('/api/'+id)).json()).configured,false)
     } else {
-      assert.equal(state.settings.work,true)
+      // La muestra recién creada no incluye escritorio ni silla de oficina.
+      assert.equal(state.settings.work,false)
       assert.equal(state.settings.style,'natural')
       assert.equal(state.settings.budget,2_500_000)
+      for(const kind of ['desk','office']) {
+        assert.ok(!state.placements.some(p=>p.kind===kind),'Pieza '+kind+' en la muestra')
+        assert.ok(!state.quote.lines.some(l=>l.kind===kind),'Línea '+kind+' en la cotización')
+      }
+      assert.ok(state.placements.some(p=>p.kind==='sofa') && state.quote.lines.length>0)
     }
   }
 })

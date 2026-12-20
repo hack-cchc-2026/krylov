@@ -41,8 +41,14 @@ const unique=(list,k)=>new Set(list.map(u=>u[k]))
 const getValues=form=>Object.fromEntries(new FormData(form).entries())
 const button=(action,text,graphic='',cls='')=>`<button type="button" class="${cls}" data-action="${action}">${graphic?icon(graphic):''}${text}</button>`
 const returnPath=(u,group=false)=>'/unidades.html'+(u?'?proyecto='+u.id+(group?'&todos=1':''):'')
+// Propuestas del edificio. Cualquier unidad del grupo sirve para encontrarlo.
+const proposalsPath=u=>'/ventas.html?proyecto='+u.id
+const proposalsLink=(u,cls='')=>salesEnabled?`<a class="${cls}" href="${proposalsPath(u)}" aria-label="Propuestas de ${esc(u.project)}">${icon('layers')}Propuestas</a>`:''
 const link=(u,label='Abrir en 3D')=>`<a href="${href(u,'ficha')}" class="open">${label}${icon('open')}</a>`
 const note='Las unidades sin trazado usan Olivo 604 como referencia.'
+// El PNG del ejemplo mide 10,00 m de ancho en un marco trazado de 1.000 × 650 px.
+// La cota solo se aplica si el trazado conserva ese marco completo.
+const sampleFrame={width:1000,height:650},sampleCalibration={pixels:1000,meters:10}
 const disclosure='El proyecto guarda el original, los muros y tus marcas. Vanos, cocina y vista exterior son orientativos.'
 const errorBox='<p class="error" role="alert" hidden></p>'
 
@@ -571,7 +577,8 @@ function projectGallery(list,units){
         </div>
         <span class="tile-open">${label} ${icon('arrow')}</span>
       </a>
-      ${single?`<a class="tile-manage" href="${more}" aria-label="Gestionar ${esc(unit.project)}">${icon('layers')}Gestionar</a>`:''}
+      ${single || salesEnabled?`<div class="tile-links">${proposalsLink(unit,'tile-sales')}
+        ${single?`<a class="tile-manage" href="${more}" aria-label="Gestionar ${esc(unit.project)}">${icon('plan')}Gestionar</a>`:''}</div>`:''}
     </article>`
   }
   function show(){
@@ -646,7 +653,7 @@ function portfolio(main,units,added=[]) {
       ${rows.length===1?`<a class="tower unit-tower" href="/unidades.html?disenar=${u.id}" aria-label="Vista previa de ${esc(u.label)}">${unitThumbnail(u,designId(u))}</a>`:'<div class="tower" aria-hidden="true"></div>'}
       ${rows.length>1?'<div data-cover></div>':''}
       ${solarButton(u.solar,rows.length>1,rows.length>1?rows:null)}
-      <div class="project-actions">${floors>1?'<small></small>':''}${extendLink(u)}</div>`
+      <div class="project-actions">${floors>1?'<small></small>':''}<div class="project-links">${proposalsLink(u,'sales-entry')}${extendLink(u)}</div></div>`
       if(rows.length>1)manageCover(model.querySelector('[data-cover]'),rows)
       model.querySelector('[data-site]').onclick=async()=>{
         const change=rows.length>1
@@ -909,6 +916,7 @@ async function editor(main,all,role,current,extend) {
     const pixels=await raster(blob)
     if(!isSample)revertSample()
     active.drawing.read(pixels,isSample?65:data.area)
+    if(isSample)active.drawing.applyCalibration(sampleCalibration,sampleFrame)
     active.thumbnail=image
     active.file=original
   }
@@ -1211,7 +1219,9 @@ async function editor(main,all,role,current,extend) {
     const singleUnit=preview.length===1
     const area=preview.reduce((total,u)=>total+u.area,0)
     const layouts=Map.groupBy(preview,u=>u.layout)
-    const saveLabel=singleUnit?unit.geometry?'Guardar y abrir en 3D':'Guardar unidad':'Guardar '+unitCount(preview.length)
+    // Con la sala habilitada, toda alta termina en las propuestas del edificio.
+    const saveLabel=salesEnabled?(singleUnit?'Guardar e ir a propuestas':'Guardar '+unitCount(preview.length)+' e ir a propuestas'):
+      singleUnit?unit.geometry?'Guardar y abrir en 3D':'Guardar unidad':'Guardar '+unitCount(preview.length)
     const view=types[unit.model].thumbnail && !multiple()?button('plan','Ver plano adjunto','plan'):''
     const traced=preview.filter(u=>u.geometry).length
     const extra=singleUnit?(unit.geometry?'Verifica las medidas y conexiones antes de comprar.':view?'Se guardará la imagen sin trazado 3D. '+note:note):
@@ -1237,7 +1247,7 @@ async function editor(main,all,role,current,extend) {
         ${singleUnit?'':view}
         ${errorBox}
         <div class="confirm">${extra?'<p class="note">'+extra+'</p>':''}
-          ${button('save',saveLabel,unit.geometry?'arrow':'check','primary')}</div>
+          ${button('save',saveLabel,salesEnabled || unit.geometry?'arrow':'check','primary')}</div>
       </div>
       ${singleUnit?'':'<div class="review-list"></div>'}
     </section>`
@@ -1385,6 +1395,19 @@ async function editor(main,all,role,current,extend) {
     }
     saving=false
     stopWatching()
+    if(salesEnabled) {
+      main.onclick=null
+      // La construcción del lote es solo presentación. Después se abre la
+      // lista del edificio, sin crear propuestas ni abrir el diseño base.
+      if(mode==='floors' && units.length>1) {
+        saving=true
+        try {await construction(main,units)}
+        catch {/* sin animación, se continúa a las propuestas */}
+      }
+      try {sessionStorage.setItem('habita.saved',units.length===1?'Unidad '+units[0].unit+' guardada':unitCount(units.length)+' guardadas')} catch {}
+      location.replace(proposalsPath(units[0]))
+      return
+    }
     if(units.length===1 && units[0].geometry) {
       const existing=all.units.some(u=>groupKey(u)===groupKey(units[0]))
       location.replace(href(units[0],existing?'proyectos':'lista'))

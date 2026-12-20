@@ -13,6 +13,7 @@ test('la vista vuelve a su punto de entrada con la unidad de la sesión',()=>{
     ['proyectos','/unidades.html?proyecto=UNIT0604','Volver al proyecto'],
     ['ficha','/unidades.html?unidad=UNIT0604','Volver a la ficha'],
     ['propuestas','/ventas.html?propuesta=SALE0604','Volver a propuestas'],
+    ['edificio','/ventas.html?proyecto=UNIT0604&propuesta=SALE0604','Volver a propuestas'],
   ]) {
     const exit=exitFor('desde='+origin+'&unidad=OTRA0001')
     assert.equal(exit.href,href)
@@ -37,4 +38,15 @@ test('la vista inicial conserva un solo regreso aunque el encabezado ya lo muest
   assert.equal(page.match(/href="\/unidades.html\?unidad=UNIT0604"/g)?.length,1)
   assert.match(page,/aria-label="Volver a la ficha"/)
   assert.match(showroom(draft,'natural','home',null),/href="\/unidades.html\?proyecto=UNIT0604"/)
+})
+
+test('desde un edificio se vuelve a sus propuestas con los identificadores de la sesión',()=>{
+  const other={unit:{...unit,id:'UNIT0102'},id:'SALE0102',sale:true}
+  assert.equal(viewerExit(other,'edificio').href,'/ventas.html?proyecto=UNIT0102&propuesta=SALE0102')
+  // La URL del visitante no aporta el destino: solo el origen admitido.
+  for(const query of ['desde=edificio&proyecto=OTRA0001','desde=edificio&propuesta=OTRA0002&alias=Visita'])
+    assert.equal(exitFor(query).href,'/ventas.html?proyecto=UNIT0604&propuesta=SALE0604')
+  assert.equal(viewerOrigin(new URLSearchParams('desde=edificio&desde=edificio')),'')
+  // Una sesión sin propuesta vuelve a la gestión del proyecto.
+  assert.equal(viewerExit({unit},'edificio').href,'/unidades.html?proyecto=UNIT0604')
 })

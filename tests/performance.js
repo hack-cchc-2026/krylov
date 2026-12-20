@@ -95,6 +95,59 @@ try{
   report.idleDraws=await page.evaluate(()=>window.ticks.length)-finished
   assert.equal(report.idleDraws,0,'El visor sigue dibujando en reposo')
   assert.equal(await canvas.evaluate(c=>c.getContext('webgl2').getError()),0)
+
+  // Plano generado (ejemplo de 65 m²): al salir a la planta los muros bajan
+  // de forma gradual, llegan a su altura y el visor deja de dibujar.
+  const tour=options.cover.tour
+  await page.goto(root+'/?s='+tour+'&vista=planta')
+  await page.locator('.quote, #voice-start').first().waitFor()
+  await wait(2100)
+  await click('view:inside')
+  await wait(2500)
+  // Los paños del baño copian la altura del muro que los sostiene. La escena se
+  // obtiene con el aviso previo al render de three, sin ganchos en el visor.
+  await page.evaluate(async()=>{
+    const T=await import('three')
+    T.Scene.prototype.onBeforeRender=function(){
+      const bath=this.getObjectByName('bathroom')
+      if(bath)window.bath=bath
+    }
+  })
+  await page.keyboard.press('ArrowLeft')
+  await wait(400)
+  const levels=()=>page.evaluate(()=>window.bath.children.filter(c=>c.isGroup && !c.name).map(c=>c.scale.y))
+  assert.ok((await levels()).every(v=>v===1),'Los muros deben estar enteros en el interior')
+  await page.evaluate(()=>{
+    window.samples=[]
+    const sample=now=>{
+      window.samples.push([now,...window.bath.children.filter(c=>c.isGroup && !c.name).map(c=>c.scale.y)])
+      if(window.samples.length<150)requestAnimationFrame(sample)
+    }
+    requestAnimationFrame(sample)
+  })
+  await run('muros-planta',async()=>{
+    await click('view:home')
+    await wait(1900)
+  })
+  const samples=await page.evaluate(()=>window.samples)
+  const final=samples.at(-1).slice(1)
+  const lowest=final.indexOf(Math.min(...final))
+  const series=samples.map(row=>row[lowest+1])
+  // Altura intermedia: varios cuadros entre la altura inicial y la final.
+  const between=series.filter(v=>v<.98 && v>final[lowest]+.02).length
+  // Llegada: el último tramo de muestras queda fijo en la altura objetivo.
+  const settled=series.slice(-20).every(v=>v===final[lowest])
+  report.walls={start:series[0],final:final[lowest],between,settled,samples:series.length}
+  console.log(report.walls)
+  assert.equal(series[0],1)
+  assert.ok(final[lowest]<.6,'Los muros deben bajar en la planta')
+  assert.ok(between>=4,'Los muros deben pasar por alturas intermedias')
+  assert.ok(settled,'Los muros deben llegar y detenerse en su altura')
+  const rest=await page.evaluate(()=>window.ticks.length)
+  await wait(600)
+  report.generatedIdleDraws=await page.evaluate(()=>window.ticks.length)-rest
+  assert.equal(report.generatedIdleDraws,0,'El plano generado sigue dibujando en reposo')
+  assert.equal(await canvas.evaluate(c=>c.getContext('webgl2').getError()),0)
   assert.deepEqual(report.errors,[])
 }finally{
   writeFileSync(join(folder,'rendimiento.json'),JSON.stringify(report,null,2)+'\n')

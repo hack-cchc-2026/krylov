@@ -185,9 +185,10 @@ export function planDecor(T,plan,placements,clearances=[],kitchen){
       group.add(art)
       pictures.push({art,wall})
     }
-    group.userData.cut=(camera,inside)=>{
+    // «level» entrega la altura animada del muro; sin ella se usa el objetivo.
+    group.userData.cut=(camera,inside,level)=>{
       for(const {art,wall} of pictures)
-        art.visible=height*wallRise(T,wall.edge,camera,inside,height)>2.12
+        art.visible=height*(level?.(wall.edge) ?? wallRise(T,wall.edge,camera,inside,height))>2.12
     }
   }
   return group

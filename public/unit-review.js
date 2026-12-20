@@ -109,11 +109,15 @@ export function unitBrowser(host,units,{render,groupKey,selected,prior,searchIco
 
 // El estado lo calcula el servidor: «verificado» exige una cota medida y una superficie coherente.
 export const planStatus=unit=>unit.plan?.status==='verified'?'verified':'pending'
+// Sin cota la escala se estima por superficie: sirve para dibujar, no para verificar.
+export const scaleHint='Para verificar la escala, abre la ficha y usa Muros → Cota sobre una medida conocida del plano.'
+const surfaceHint='La cota medida no coincide con la superficie declarada. Revisa la superficie o vuelve a medir.'
 export function planSeal(unit) {
   if(!unit.geometry)return ''
   const status=planStatus(unit)
   const label=status==='verified'?'Plano verificado':unit.plan?.calibration?'Revisar superficie':'Escala por verificar'
-  return `<small class="seal-mini" data-status="${status}">${label}</small>`
+  const hint=status==='verified'?'':unit.plan?.calibration?surfaceHint:scaleHint
+  return `<small class="seal-mini" data-status="${status}"${hint?` title="${hint}"`:''}>${label}</small>`
 }
 
 const meters=n=>n.toLocaleString('es-CL',{minimumFractionDigits:2,maximumFractionDigits:2})
@@ -143,9 +147,13 @@ export function reviewPlan(unit){
     ${icon('plan')}<strong>Unidad sin trazado 3D</strong>
     <figcaption>Puedes agregar o ajustar el plano después en la ficha de la unidad.</figcaption></figure>`
   const {width:w,depth:d,scale}=unit.geometry
-  const description=scale==='area'?'Escala estimada por superficie':'Escala ajustada por ancho'
+  const calibration=unit.plan?.calibration
+  const description=calibration?'Escala por cota de '+meters(calibration.meters)+' m':
+    scale==='area'?'Escala estimada por superficie':'Escala ajustada por ancho'
   const size=Math.min(w,d)<Math.max(w,d)*.3?meters(w)+' × '+meters(d)+' m · ':''
+  const hint=planStatus(unit)==='verified'?'':calibration?surfaceHint:scaleHint
   return `<figure class="unit-illustration plan-ready">
     ${planDrawing(unit)}
-    <figcaption>${icon('plan')}${size}${description}${planSeal(unit)}</figcaption></figure>`
+    <figcaption>${icon('plan')}${size}${description}${planSeal(unit)}</figcaption>
+    ${hint?`<p class="scale-hint">${hint}</p>`:''}</figure>`
 }

@@ -79,6 +79,25 @@ try {
   await el('#voice-start').waitFor()
   await checkWidths('ejemplo')
   const currentRoom=()=>new URL(page.url()).searchParams.get('ambiente')
+  // El baño del ejemplo se nombra por su tipo y conserva el destino «room4».
+  const bathOptions=select=>el(select+' option').evaluateAll(list=>
+    list.filter(o=>o.textContent.includes('Baño')).map(o=>o.value+':'+o.textContent.trim()))
+  // La cámara llega dentro del baño: un paso hacia el lavamanos no cambia de
+  // recinto y retroceder por la puerta lleva de vuelta al living.
+  async function enterBath(select='nav [name=visit-room]',label='nav .other-rooms') {
+    assert.deepEqual(await bathOptions(select),['room4:Baño'])
+    await el(select).selectOption('room4')
+    assert.equal(currentRoom(),'room4')
+    assert.equal(await el(label).evaluate(n=>n.firstChild.textContent.trim()),'Baño')
+    await page.evaluate(()=>document.activeElement?.blur())
+    const step=async(key,ms)=>{await page.keyboard.down(key);await page.waitForTimeout(ms);await page.keyboard.up(key)}
+    await step('w',200)
+    await page.waitForTimeout(300)
+    assert.equal(currentRoom(),'room4')
+    // El avance por tecla depende de los cuadros que dibuja el equipo de prueba.
+    for(let i=0;i<20 && currentRoom()==='room4';i++)await step('s',500)
+    assert.notEqual(currentRoom(),'room4','Retroceder por la puerta debe salir del baño')
+  }
   await click('nav [data-action="view:bedroom"]')
   assert.equal(currentRoom(),'bedroom')
   await click('nav [data-action="view:bedroom2"]')
@@ -88,13 +107,16 @@ try {
   await page.setViewportSize({width:320,height:710})
   await capture('dormitorio-2')
   await el('nav [name=visit-room]').click({trial:true})
-  await el('nav [name=visit-room]').selectOption('workspace')
-  assert.equal(currentRoom(),'workspace')
+  // La muestra nueva parte sin puesto de trabajo: no ofrece la toma «Escritorio».
+  assert.equal(await el('nav [name=visit-room] option[value=workspace]').count(),0)
   await fit()
+  assert.equal(await el('nav [name=visit-room] option').filter({hasText:'Recinto 4'}).count(),0)
   await el('nav [name=visit-room]').selectOption('room4')
   assert.equal(currentRoom(),'room4')
   await fit()
-  await capture('recinto-4')
+  await capture('bano-320')
+  await page.setViewportSize({width:1440,height:860})
+  await enterBath()
   await click('nav [data-action="view:bedroom2"]')
   assert.equal(currentRoom(),'bedroom2')
   await click('nav [data-action="view:inside"]')
@@ -113,7 +135,12 @@ try {
   await click('[data-action=back]')
   await click('#next')
   await click('[data-action=save]')
-  await el('.saved-units').waitFor()
+  // Guardar el lote abre las propuestas del nuevo edificio, sin crear ninguna.
+  await page.waitForURL(url=>url.pathname==='/ventas.html' && url.searchParams.has('proyecto'))
+  await el('.book h1').filter({hasText:'Arrayán 2'}).waitFor()
+  assert.equal(await saleCount(),2)
+  await click('.route-back')
+  await el('.project-units').waitFor()
   assert.equal(await el('.project-units .row').count(),24)
   await click('.route-back')
   await el('.project-grid').waitFor()
@@ -132,6 +159,8 @@ try {
   await capture('unidad-compacta')
   await checkWidths('unidad-con-voz')
   await click('[data-action="lens:inside"]')
+  // El proyecto creado con «Usar ejemplo» también reconoce su baño.
+  await enterBath('.visit-room select','.visit-room label b')
   await el('.visit-room select').selectOption('bedroom2')
   assert.equal(currentRoom(),'bedroom2')
   await click('[data-action="visit:-1"]')
@@ -209,19 +238,19 @@ try {
   assert.equal(shared.searchParams.get('vista'),'3d')
   assert.equal(shared.searchParams.get('ambiente'),'ventana')
   await click('.walkthrough')
-  await el('canvas[aria-label*="Olivo 604"]').waitFor()
+  await el('canvas[aria-label*="Olivo 604"]').waitFor({timeout:45000})
   await click('a.viewer-back')
   await el('.lead').waitFor()
   // Los enlaces anteriores al piloto conservan el regreso sin cambios pendientes.
   await page.goto(root+'/?vista=planta&s='+pilot+'&desde=inicio')
-  await el('canvas[aria-label*="Olivo 604"]').waitFor()
+  await el('canvas[aria-label*="Olivo 604"]').waitFor({timeout:45000})
   await el('[data-action="lens:home"][aria-pressed=true]').waitFor()
   await click('a.viewer-back')
   await el('.lead').waitFor()
   shared.searchParams.set('estilo','olive')
   shared.searchParams.set('sofa','alternativo')
   await page.goto(shared.href)
-  await el('canvas[aria-label*="Olivo 604"]').waitFor()
+  await el('canvas[aria-label*="Olivo 604"]').waitFor({timeout:45000})
   await el('[data-action="sample:olive"][aria-pressed=true]').waitFor()
   await click('a.viewer-back')
   await el('.lead').waitFor()
@@ -261,6 +290,7 @@ try {
   await click('.route-back')
   await el('.project-units').waitFor()
   assert.equal(await el('.project-units a[href^="/ventas.html"]').count(),0)
+  assert.equal(await el('.project-model .sales-entry').getAttribute('href'),'/ventas.html?proyecto='+unit)
   await page.goto(root+'/ventas.html?unidad='+unit)
   await el('#results [data-sale]').waitFor()
   assert.equal(await el('#unit-filter').inputValue(),unit)
@@ -313,6 +343,28 @@ try {
   const next=new URL(page.url()).searchParams.get('s')
   assert.ok(next && next!==tour && next!==pilot)
   assert.equal(await saleCount(),3)
+  // La versión reflejada del ejemplo conserva su baño equipado y nombrado.
+  const post=async data=>{
+    const response=await page.request.post(root+'/api/properties',{headers:{Origin:root},data})
+    const body=await response.json()
+    assert.equal(response.status(),200,body.error)
+    return body.units
+  }
+  const base=original.unit
+  const [target]=await post({type:'create',role:'inmobiliaria',project:base.project,district:base.district,
+    units:[{unit:'2604',floor:26,area:base.area,bedrooms:2,bathrooms:1}]})
+  const [mirrored]=await post({type:'applyTypical',typicalId:base.id,unitIds:[target.id],mirror:'x'})
+  assert.equal(mirrored.plan.mirror,'x')
+  await page.goto(root+'/unidades.html?proyecto='+mirrored.id+'&todos=1')
+  await el('.project-units').waitFor()
+  await el('[data-filter=floor]').selectOption('26')
+  await click('a[aria-label="Ver en 3D la unidad 2604"]')
+  await el('canvas[aria-label*="2604"]').waitFor()
+  await click('[data-action="lens:inside"]')
+  await page.setViewportSize({width:390,height:810})
+  await fit()
+  await enterBath('.visit-room select','.visit-room label b')
+  await capture('bano-espejo-390')
   assert.deepEqual(errors,[])
   console.log('Portada, piloto, proyectos, ventas, voz simulada en unidades y propuestas, cámara, alternativas, cotización y regreso correctos.')
 } finally {

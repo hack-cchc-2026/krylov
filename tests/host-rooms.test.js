@@ -9,6 +9,7 @@ import { tracePlan } from '../public/plan-trace.js'
 import { planTour } from '../public/plan-tour.js'
 import { frameRoom, roomViews, zoomLevels } from '../public/host/rooms.js'
 import { roomsFor } from '../public/showroom.js'
+import { bathroomReserves } from '../public/bath-fixtures.js'
 
 const image=fileURLToPath(new URL('../public/atelier/plano-ejemplo.png',import.meta.url))
 const {data,info}=await sharp(image).ensureAlpha().raw().toBuffer({resolveWithObject:true})
@@ -35,7 +36,7 @@ test('los selectores agrupan los dormitorios por número y conservan los demás 
   const state=apartment()
   assert.deepEqual(roomsFor(state,roomViews(state)).slice(3),[
     ['bedroom','Dormitorio 1'],['bedroom2','Dormitorio 2'],['workspace','Escritorio'],
-    ['room1','Recinto 1'],['room4','Recinto 4'],
+    ['room1','Recinto 1'],['room4','Baño'],
   ])
   const extra={x:3.925,z:1.3,width:2.15,depth:3.2}
   const other=apartment(false,{...plan,rooms:[...plan.rooms,extra]},3)
@@ -49,9 +50,10 @@ test('el plano 604 permite acercarse y alejarse en todos los recintos sin salir 
   const state=apartment()
   const views=roomViews(state)
   assert.deepEqual(views.map(v=>v.id),['workspace','room1','bedroom2','room4'])
-  assert.ok(views.every(v=>!v.label.includes('Baño')))
+  assert.deepEqual(views.filter(v=>v.label.includes('Baño')),[{id:'room4',label:'Baño'}])
   const pieces=state.placements.flatMap(place=>listings.filter(i=>i.kind===place.kind).map(item=>({place,item})))
   if(state.kitchen)pieces.push(kitchenReserve(state.kitchen))
+  pieces.push(...bathroomReserves(plan))
   for (const id of ['inside','living','bedroom','kitchen',...views.map(v=>v.id)]) {
     const shots=zoomLevels.map(zoom=>frame(state,id,zoom))
     assert.ok(shots.every((pose,i)=>!i || pose[5]<shots[i-1][5]),id)

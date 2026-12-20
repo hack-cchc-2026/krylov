@@ -47,6 +47,9 @@ main a:hover,.view,.empty button,.empty a {color:var(--copper)}
 .seam svg:first-child {transform:rotate(180deg)}
 .sample:focus-within {outline:2px solid var(--copper);outline-offset:4px}
 .title-line,.scope,.toolbar,.summary {display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.building-title {min-width:0}
+.building-place {color:var(--muted);font-size:clamp(14px,1.15vw,21px);margin-top:.45em}
+.empty b {color:var(--ink);font-weight:620}
 .scope {border-bottom:1px solid var(--line);padding:clamp(17px,3.8vh,46px) 0 20px}
 .scope .select {max-width:min(42%,470px)}
 .scope select,.intro select {border:0;border-bottom:1px solid var(--line);background:transparent;padding-left:0;border-radius:0;font-weight:550;font-size:clamp(19px,1.65vw,32px);letter-spacing:-.024em}

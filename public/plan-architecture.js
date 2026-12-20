@@ -2,6 +2,8 @@ import {floorShape, bounds, unique} from './floor-shape.js'
 export {floorShape}
 import { maps, loadMap } from './envelope.js'
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { bathrooms } from './bath-fixtures.js'
 
 // La maqueta del editor solo utiliza los acabados del piso y los muros.
 export const structureMaps = ['plaster','plaster-normal','wood','wood-normal','wood-rough','oak'].map(loadMap)
@@ -291,6 +293,172 @@ function sky(T) {
   return mesh
 }
 
+// Revestimiento y artefactos del baño. Son parte fija del departamento:
+// se ven con y sin muebles y no son piezas seleccionables ni cotizables.
+// Los paños de muro y los elementos altos siguen la altura del muro que
+// los sostiene; los artefactos bajos permanecen enteros en la planta.
+function bathroomFittings(T,plan,shape,height) {
+  const group=new T.Group()
+  group.name='bathroom'
+  const followers=[]
+  const rooms=bathrooms(plan)
+  if(!rooms.length)return {group,followers,dispose:()=>{}}
+  const standard=(color,params={})=>{
+    const m=new T.MeshStandardMaterial({color,roughness:.5,...params})
+    m.userData.cast=true
+    return m
+  }
+  const mats={
+    wall:standard(0xf1ece4,{roughness:.27,vertexColors:true}),
+    floor:standard(0xdcd5ca,{roughness:.38,vertexColors:true}),
+    joint:standard(0xc9bfb1,{roughness:.86,vertexColors:true}),
+    ceramic:standard(0xfbfaf6,{roughness:.13}),
+    chrome:standard(0xdcdcd8,{roughness:.16,metalness:.86}),
+    wood:standard(0xc9a27c,{roughness:.55}),
+    mirror:standard(0xc6cdcd,{roughness:.05,metalness:.92}),
+    drain:standard(0x6d6a64,{roughness:.4,metalness:.6}),
+    glass:new T.MeshStandardMaterial({color:0xd6e6e6,roughness:.06,transparent:true,opacity:.26,depthWrite:false}),
+  }
+  const mesh=(parent,geo,mat,x,y,z,cast=true)=>{
+    const m=new T.Mesh(geo,mat)
+    m.position.set(x,y,z)
+    m.castShadow=cast && !mat.transparent
+    m.receiveShadow=true
+    parent.add(m)
+    return m
+  }
+  const rounded=(w,h,d,r)=>new RoundedBoxGeometry(w,h,d,2,r)
+  // Un paño plano en el plano vertical. La tangente se elige para que la cara mire al recinto.
+  function panel(part,mat,[x,z],[tx,tz],length,y0,y1,[nx,nz],offset=0) {
+    const px=x+nx*offset,pz=z+nz*offset
+    const a=[px,y0,pz],b=[px+tx*length,y0,pz+tz*length]
+    part.quad(mat,[a,b,[b[0],y1,b[2]],[a[0],y1,a[2]]],[nx,0,nz],[0,y0,length,y0,length,y1,0,y1])
+  }
+  for(const {box,fixtures} of rooms) {
+    // Porcelanato de piso solo dentro del baño, con juntas a 60 cm.
+    const ground=geometry(T,group)
+    const y=.004
+    ground.quad(mats.floor,[[box.x0,y,box.z1],[box.x1,y,box.z1],[box.x1,y,box.z0],[box.x0,y,box.z0]],[0,1,0],
+      [box.x0,box.z1,box.x1,box.z1,box.x1,box.z0,box.x0,box.z0])
+    for(let x=box.x0+.6;x<box.x1-.05;x+=.6)ground.box(mats.joint,x,y+.0006,(box.z0+box.z1)/2,.004,.001,box.z1-box.z0,1,true)
+    for(let z=box.z0+.6;z<box.z1-.05;z+=.6)ground.box(mats.joint,(box.x0+box.x1)/2,y+.0006,z,box.x1-box.x0,.001,.004,1,true)
+    ground.finish()
+    // Revestimiento de muros: un paño por tramo, que se pliega con ese tramo.
+    const {lines}=box
+    const sides=[
+      {alongZ:false,d:lines.z0,n:[0,1],range:[box.x0,box.x1]},
+      {alongZ:false,d:lines.z1,n:[0,-1],range:[box.x0,box.x1]},
+      {alongZ:true,d:lines.x0,n:[1,0],range:[box.z0,box.z1]},
+      {alongZ:true,d:lines.x1,n:[-1,0],range:[box.z0,box.z1]},
+    ]
+    for(const side of sides) for(const edge of shape.edges) {
+      if(edge.alongZ!==side.alongZ || Math.abs(edge.d-side.d)>Math.max(.02,edge.t*.6))continue
+      const u0=Math.max(edge.a,side.range[0]),u1=Math.min(edge.b,side.range[1])
+      if(u1-u0<.05)continue
+      const [nx,nz]=side.alongZ?[side.n[0],0]:[0,side.n[1]]
+      const face=edge.d+(side.alongZ?nx:nz)*(edge.t/2+.003)
+      // cross(tangente, arriba) = normal para que el paño mire al baño.
+      const tangent=side.alongZ?[0,-nx]:[nz,0]
+      const start=side.alongZ?(nx>0?[face,u1]:[face,u0]):(nz>0?[u0,face]:[u1,face])
+      const length=u1-u0
+      const tiles=new T.Group()
+      const part=geometry(T,tiles)
+      const top=height-.012
+      panel(part,mats.wall,start,tangent,length,0,top,[nx,nz])
+      for(let u=.3;u<length-.04;u+=.3)
+        panel(part,mats.joint,[start[0]+tangent[0]*(u-.002),start[1]+tangent[1]*(u-.002)],tangent,.004,0,top,[nx,nz],.0008)
+      for(let v=.6;v<top-.05;v+=.6)
+        panel(part,mats.joint,start,tangent,length,v-.002,v+.002,[nx,nz],.0008)
+      part.finish()
+      followers.push({object:tiles,edge})
+    }
+    // El muro que sostiene un elemento alto es el más cercano a su apoyo.
+    const wallAt=(x,z)=>shape.edges.reduce((best,edge)=>{
+      const normal=edge.alongZ?x:z,along=edge.alongZ?z:x
+      const distance=Math.abs(normal-edge.d)+Math.max(0,edge.a-along,along-edge.b)
+      return !best || distance<best.distance?{edge,distance}:best
+    },null)?.edge
+    const follow=(object,x,z)=>followers.push({object,edge:wallAt(x,z)})
+    for(const fixture of fixtures) {
+      const {kind,x,z,angle,width,depth}=fixture
+      const piece=new T.Group()
+      piece.name=kind
+      piece.position.set(x,0,z)
+      piece.rotation.y=angle*Math.PI/180
+      group.add(piece)
+      if(kind==='toilet') {
+        // WC de pie con estanque: la base, la taza ovalada con tapa y el estanque contra el muro.
+        mesh(piece,rounded(.25,.3,.32,.05),mats.ceramic,0,.15,-.03)
+        const bowl=mesh(piece,new T.CylinderGeometry(.18,.135,.13,40),mats.ceramic,0,.36,.07)
+        bowl.scale.z=1.3
+        const seat=mesh(piece,new T.CylinderGeometry(.182,.182,.024,40),mats.ceramic,0,.438,.07)
+        seat.scale.z=1.3
+        const lid=mesh(piece,new T.CylinderGeometry(.172,.176,.018,40),mats.ceramic,0,.459,.07)
+        lid.scale.z=1.3
+        mesh(piece,rounded(.37,.36,.16,.03),mats.ceramic,0,.62,-depth/2+.08)
+        mesh(piece,rounded(.39,.03,.18,.012),mats.ceramic,0,.815,-depth/2+.085)
+        mesh(piece,new T.CylinderGeometry(.024,.024,.012,24),mats.chrome,0,.834,-depth/2+.085)
+      } else if(kind==='basin') {
+        // Mueble suspendido de madera, cubierta cerámica con lavatorio y espejo en el muro.
+        mesh(piece,rounded(width,.44,depth-.02,.012),mats.wood,0,.61,-.01)
+        mesh(piece,new T.BoxGeometry(width-.04,.006,.004),mats.drain,0,.6,depth/2-.019)
+        mesh(piece,rounded(width+.01,.035,depth,.008),mats.ceramic,0,.85,0)
+        const bowl=[[.002,0],[.15,0],[.175,.015],[.19,.06],[.195,.12],[.185,.125],[.17,.065],[.14,.03],[.002,.025]]
+          .map(([r,h])=>new T.Vector2(r,h))
+        const sink=mesh(piece,new T.LatheGeometry(bowl,48),mats.ceramic,0,.867,.03)
+        sink.scale.z=.82
+        mesh(piece,new T.CylinderGeometry(.016,.018,.2,20),mats.chrome,0,.967,-depth/2+.07)
+        const spout=mesh(piece,new T.CylinderGeometry(.011,.011,.13,16),mats.chrome,0,1.06,-depth/2+.13)
+        spout.rotation.x=Math.PI/2
+        mesh(piece,new T.CylinderGeometry(.012,.012,.05,16),mats.chrome,0,1.08,-depth/2+.04).rotation.z=Math.PI/2
+        const glassWall=new T.Group()
+        glassWall.position.copy(piece.position)
+        glassWall.rotation.copy(piece.rotation)
+        mesh(glassWall,rounded(Math.min(.62,width-.06),.78,.02,.008),mats.mirror,0,1.58,-depth/2+.012,false)
+        follow(glassWall,x-Math.sin(angle*Math.PI/180)*depth/2,z-Math.cos(angle*Math.PI/180)*depth/2)
+      } else if(kind==='shower') {
+        // Receptor a ras, desagüe, columna en el muro y mampara fija con un acceso libre.
+        const {corner,ep,eq}=fixture
+        const s=width
+        mesh(piece,rounded(s,.04,s,.01),mats.ceramic,0,.02,0)
+        mesh(piece,new T.CylinderGeometry(.045,.045,.004,24),mats.drain,0,.042,0)
+        // Coordenadas del recinto: «u» recorre el muro del fondo y «v» avanza hacia la puerta.
+        const toWorld=(u,v)=>[corner.x+u*ep.x+v*eq.x,corner.z+u*ep.z+v*eq.z]
+        const tall=(build,u,v)=>{
+          const holder=new T.Group()
+          build(holder)
+          follow(holder,...toWorld(u,v))
+        }
+        // Columna de ducha en el muro del fondo.
+        tall(holder=>{
+          const [cx,cz]=toWorld(s/2,.035),[hx,hz]=toWorld(s/2,.21)
+          mesh(holder,new T.CylinderGeometry(.013,.013,1.15,16),mats.chrome,cx,1.55,cz)
+          mesh(holder,new T.CylinderGeometry(.11,.11,.012,40),mats.chrome,hx,2.12,hz)
+          const arm=mesh(holder,new T.BoxGeometry(.018,.018,.18),mats.chrome,(cx+hx)/2,2.13,(cz+hz)/2)
+          arm.rotation.y=Math.atan2(hx-cx,hz-cz)
+          const valve=mesh(holder,rounded(.16,.06,.05,.01),mats.chrome,cx,1.05,cz)
+          valve.rotation.y=arm.rotation.y
+        },s/2,0)
+        // Mampara fija: un paño completo hacia el WC y medio paño hacia el
+        // lavamanos, que deja libre el acceso a la ducha.
+        const screen=(u0,v0,u1,v1,wallU,wallV)=>tall(holder=>{
+          const [ax,az]=toWorld(u0,v0),[bx,bz]=toWorld(u1,v1)
+          const length=Math.hypot(bx-ax,bz-az),turn=Math.atan2(-(bz-az),bx-ax)
+          mesh(holder,new T.BoxGeometry(length,1.92,.008),mats.glass,(ax+bx)/2,1,(az+bz)/2,false).rotation.y=turn
+          mesh(holder,new T.BoxGeometry(length,.02,.02),mats.chrome,(ax+bx)/2,1.97,(az+bz)/2).rotation.y=turn
+          mesh(holder,new T.BoxGeometry(.02,1.94,.02),mats.chrome,bx,1,bz).rotation.y=turn
+        },wallU,wallV)
+        screen(s,.02,s,s*.55,s,0)
+        screen(.02,s,s,s,0,s)
+      }
+    }
+  }
+  for(const {object} of followers)group.add(object)
+  // La geometría la libera el recorrido del grupo de arquitectura.
+  const dispose=()=>{for(const m of Object.values(mats))m.dispose()}
+  return {group,followers,dispose}
+}
+
 export function wallRise(T,edge,camera,interior,height) {
   if(interior)return 1
   const {x,y,z}=camera.position
@@ -400,7 +568,14 @@ export function buildArchitecture(T,plan,{preview=false}={}) {
   }
   for(const edge of shape.edges)dress(edge)
   for(const edge of shape.spans)if(edge.b-edge.a>.54)dress(edge,true)
-  function update(camera,interior=false) {
+  const bath=bathroomFittings(T,plan,shape,height)
+  group.add(bath.group)
+  // Cada tramo se acerca a su altura objetivo como en Olivo: parte desde la
+  // altura actual, también al invertir el sentido, y se detiene al llegar.
+  // «delta» son milisegundos; con 1000 (Reducir movimiento) llega de una vez.
+  // «opening» levanta los muros al bajar hacia el interior. Devuelve si
+  // algún tramo sigue cambiando, para pedir el cuadro siguiente.
+  function update(camera,interior=false,delta=1000,opening=0) {
     const {x,z}=camera.position
     ceiling.visible=Boolean(interior)
     if(horizon){
@@ -408,18 +583,42 @@ export function buildArchitecture(T,plan,{preview=false}={}) {
       horizon.position.set(x,2.67,z)
     }
     shadow.visible=!interior
-    for(const {body,edge,opening} of layers){
-      const {out}=edge
-      const rise=wallRise(T,edge,camera,interior,height)
+    const approach=1-Math.exp(-Math.max(0,delta)*.015)
+    let changing=false
+    for(const layer of layers){
+      const {body,edge,opening:gap}=layer
+      const goal=T.MathUtils.lerp(wallRise(T,edge,camera,interior,height),1,T.MathUtils.clamp(opening,0,1))
+      // Al recorrer el interior los muros quedan enteros, igual que en Olivo.
+      if(interior || layer.rise===undefined)layer.rise=goal
+      else layer.rise+=(goal-layer.rise)*approach
+      if(Math.abs(goal-layer.rise)<.0015)layer.rise=goal
+      else changing=true
+      const rise=layer.rise
       // Los marcos se pliegan hasta el umbral antes de salir del recorrido.
-      const scale=opening ? T.MathUtils.smoothstep(rise,out ? .063 : .43,1) : rise
+      const scale=gap ? T.MathUtils.smoothstep(rise,edge.out ? .063 : .43,1) : rise
       body.scale.y=Math.max(.001,scale)
       body.visible=scale>.007
     }
+    // Revestimientos, espejo y mampara bajan con el muro que los sostiene.
+    for(const {object,edge} of bath.followers){
+      const layer=layers.find(l=>l.edge===edge)
+      const scale=layer ? layer.body.scale.y : 1
+      object.scale.y=scale
+      object.visible=!layer || layer.body.visible
+    }
+    return changing
+  }
+  // Altura actual de un tramo para los elementos que cuelgan de él. Se
+  // compara por posición porque la decoración calcula su propia planta.
+  update.level=edge=>{
+    const layer=layers.find(({edge:e,opening:gap})=>!gap && e.alongZ===edge.alongZ &&
+      Math.abs(e.d-edge.d)<.02 && Math.min(e.b,edge.b)-Math.max(e.a,edge.a)>.01)
+    return layer?.rise
   }
   function dispose(){
     group.traverse(m=>m.geometry?.dispose())
     for(const m of [...Object.values(materials),shadow.material])m.dispose()
+    bath.dispose()
     horizon?.material.dispose()
     halo.dispose()
     ao.dispose()
@@ -628,15 +827,24 @@ export function builtInKitchen(T,placements,counter,height=2.55) {
   upper.finish()
   // Reducir solo los altos y el revestimiento cuando el cielo es bajo.
   const scale=Math.min(1,(height-.95)/(2.431-.906))
-  root.userData.cut=(camera,inside)=>{
+  // Los muebles altos acompañan a los muros con el mismo ritmo y devuelven
+  // si todavía se mueven.
+  let level
+  root.userData.cut=(camera,inside,delta=1000,opening=0)=>{
     const {x,y,z}=camera.position
     const facing=(x-root.position.x)*Math.sin(angle)+(z-root.position.z)*Math.cos(angle)
-    const rise=inside?1:1-T.MathUtils.smoothstep(y,2.7,4.85)*(1-T.MathUtils.smoothstep(facing,-1.72,.34))
+    const goal=inside?1:T.MathUtils.lerp(1-T.MathUtils.smoothstep(y,2.7,4.85)*(1-T.MathUtils.smoothstep(facing,-1.72,.34)),1,opening)
+    if(inside || level===undefined)level=goal
+    else level+=(goal-level)*(1-Math.exp(-Math.max(0,delta)*.015))
+    const changing=Math.abs(goal-level)>=.0015
+    if(!changing)level=goal
+    const rise=level
     top.scale.y=Math.max(.001,rise)*scale
     top.position.y=.906*(1-top.scale.y)
     strip.position.y=.906+.654*scale
     top.visible=rise>.015
     strip.intensity=21*rise
+    return changing
   }
   return root
 }

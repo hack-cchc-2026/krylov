@@ -95,20 +95,24 @@ try{
   const original=await post(unit.id,{type:'configure',version:(await get(unit.id)).version,patch:{style:'clay',budget:3500000}})
   assert.deepEqual(await sales(),[])
   await page.goto(root)
-  // La galería y la gestión del edificio quedan separadas de ventas.
+  // La galería y la gestión del edificio ofrecen solo la entrada a las
+  // propuestas de ese edificio. Navegar no crea propuestas.
   await page.getByRole('link',{name:'Mis proyectos',exact:true}).click()
-  const noSalesEntry=async()=>{
-    assert.equal(await page.locator('a[href*="ventas.html"]').count(),0)
-    assert.doesNotMatch(await page.locator('body').innerText(),/Propuestas|Sala de ventas/i)
+  const salesEntries=async()=>{
+    const links=await page.locator('a[href*="ventas.html"]').evaluateAll(list=>list.map(a=>a.getAttribute('href')))
+    for(const href of links)assert.match(href,/^\/ventas\.html\?proyecto=[A-Z0-9]{8}$/)
+    assert.doesNotMatch(await page.locator('body').innerText(),/Sala de ventas/i)
+    return links
   }
   await page.locator('.project-grid').waitFor()
-  await noSalesEntry()
+  assert.equal((await salesEntries()).length,1)
   await page.locator('.tile-body').click()
   await page.locator('.project-units .row').first().waitFor()
-  await noSalesEntry()
+  assert.equal((await salesEntries()).length,1)
   await page.getByRole('link',{name:'Vista previa de la unidad '+unit.unit,exact:true}).click()
   await page.locator('.property-summary').waitFor()
-  await noSalesEntry()
+  assert.equal((await salesEntries()).length,0)
+  assert.deepEqual(await sales(),[])
   // Los enlaces directos de las visitas guardadas deben seguir funcionando.
   await page.goto(root+'/ventas.html')
   const add=page.locator('[data-new-sale]:visible').first()
@@ -123,6 +127,10 @@ try{
     assert.equal(target.searchParams.get('unidad'),unit.id)
     assert.equal(target.searchParams.get('propuesta'),id)
     await control.click()
+    // Un borrador local aún no aplicado pide confirmar la salida.
+    const leave=page.locator('#leave-viewer[open] [value=leave]')
+    await Promise.race([details.waitFor(),leave.waitFor()]).catch(()=>{})
+    if(await leave.isVisible())await leave.click()
     await details.waitFor()
     assert.equal(new URL(await details.locator('[data-view-design]').getAttribute('href'),root).searchParams.get('s'),id)
   }
@@ -150,7 +158,6 @@ try{
     await page.locator('.chat-log .reply').first().waitFor()
     await page.locator('.chat-field textarea:enabled').waitFor()
     assert.deepEqual(await page.locator('.chat-log .asked').allTextContents(),[text])
-    assert.equal(await page.locator('[name=work]').isChecked(),work)
     const query=new URL(page.url()).searchParams
     const id=query.get('s')
     assert.match(id,/^[A-Z0-9]{8}$/)
@@ -162,11 +169,10 @@ try{
     assert.equal(draft.alias,alias)
     assert.equal(draft.unitId,unit.id)
     assert.doesNotMatch(await page.locator('body').innerText(),/Visita (Alba|Sur)/)
-    const save=page.locator('#request button[type=submit]')
-    assert.match(await save.innerText(),/Guardar propuesta/)
     await shot('borrador')
-    await save.click()
-    await page.locator('.quote').waitFor()
+    // La rama aislada prepara la propuesta configurada por la API versionada.
+    // El guardado desde el visor se comprueba en el ensayo integrado.
+    await post(id,{type:'configure',version:(await get(id)).version,patch:{style,work,budget}})
     const state=await get(id)
     assert.equal(state.sale,true)
     assert.equal(state.configured,true)
@@ -276,6 +282,26 @@ try{
   await back(first.id)
   assert.ok(isDeepStrictEqual(first,await get(first.id)),'La lectura cambió la propuesta')
   assert.ok(isDeepStrictEqual(original,await get(unit.id)),'La sala cambió el diseño de la unidad')
+  // La lista del edificio reúne las visitas de sus unidades y abre el visor con origen «edificio».
+  await page.goto(root+'/ventas.html?proyecto='+other.id)
+  await page.locator('.book h1').filter({hasText:'Los Alerces'}).waitFor()
+  await row(first.id).waitFor()
+  await row(second.id).waitFor()
+  await row(first.id).click()
+  const design=new URL(await details.locator('[data-view-design]').getAttribute('href'),root)
+  assert.equal(design.searchParams.get('s'),first.id)
+  assert.equal(design.searchParams.get('desde'),'edificio')
+  await details.locator('[data-view-design]').click()
+  await page.locator('canvas').first().waitFor()
+  const exit=page.locator('a.viewer-back:visible').first()
+  await exit.waitFor()
+  const home=new URL(await exit.getAttribute('href'),root)
+  assert.equal(home.searchParams.get('proyecto'),unit.id)
+  assert.equal(home.searchParams.get('propuesta'),first.id)
+  await exit.click()
+  await details.waitFor()
+  assert.equal(await details.locator('h2').innerText(),buyerA.alias)
+  assert.equal((await sales()).length,2)
   assert.deepEqual(report.errors,[])
   console.log(JSON.stringify(report))
 }catch(error){

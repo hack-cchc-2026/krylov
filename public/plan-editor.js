@@ -191,6 +191,19 @@ export function planEditor(onChange) {
     if(calibration)meta.calibration={pixels:calibration.pixels,meters:calibration.meters}
     return meta
   }
+  // Aplica una cota conocida del archivo original. Solo vale para el marco
+  // trazado sin recortes que se indica. Otro archivo o un recorte parten sin cota.
+  function applyCalibration(value,frame) {
+    if(!base?.frame || origin!=='unit' || floor || cropped)return false
+    if(frame && (base.frame.width!==frame.width || base.frame.height!==frame.height))return false
+    const {pixels,meters:real}=value ?? {}
+    if(!(pixels>=8 && real>=.2))return false
+    const full=round(base.frame.width*real/pixels),depth=full*base.depth/base.width
+    if(!(full>=1 && full<=100 && depth>=1 && depth<=100))return false
+    calibration={pixels,meters:real}
+    width=full
+    return true
+  }
   function seal(plan,areaValue=area) {
     if(!plan)return {status:'pending',reasons:['Revisa las medidas del plano.']}
     return verifyPlan({...plan,calibration:calibration||undefined},areaValue)
@@ -421,7 +434,8 @@ export function planEditor(onChange) {
           ${toggle('mirror:x','Reflejar ↔',mirror==='x')}${toggle('mirror:z','Reflejar ↕',mirror==='z')}
           ${plan && mirror!=='none'?mirrorPreview(flat,plan,mirror):''}
         </div>
-        ${result.status==='pending'?`<small class="plan-reasons">${esc(result.reasons.join(' '))}</small>`:''}
+        ${result.status==='pending'?`<small class="plan-reasons">${esc(result.reasons.join(' '))}${calibration?'':
+          ' Para verificarla, abre Muros → Cota y marca los dos extremos de una medida conocida.'}</small>`:''}
       </div>
       ${calibrate?`<form class="plan-metrics">
         <label>Ancho entre ejes (m)<input inputmode="decimal" name="width" required value="${meters(plan?.width||base.width)}"></label>
@@ -518,7 +532,7 @@ export function planEditor(onChange) {
       })
     }
   }
-  return {read,render,reset,unmount,getPlan,getMeta,setOrigin,unitImage,
+  return {read,render,reset,unmount,getPlan,getMeta,setOrigin,unitImage,applyCalibration,
     get hasWalls(){return !!base},get staged(){return !!floor},get origin(){return origin},get dirty(){return dirty},
     get reading(){return reading},get error(){return message},get calibration(){return calibration},get mirror(){return mirror},
     get status(){return base?seal(getPlan()).status:null}}

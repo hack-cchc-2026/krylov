@@ -18,7 +18,13 @@ const heading=(id,label,title)=>`<div class="dialog-top"><div><p class="eyebrow"
   <button type="button" class="close" data-close aria-label="Cerrar">${icon('close')}</button></div>`
 const fieldSelect=options=>`<span class="select">${options}${icon('chevron')}</span>`
 const createButton=`<button class="primary" data-new-sale>${icon('plus')}Nueva propuesta</button>`
-let units,sales,selected='',filter='',search='',timer
+// Mismo agrupamiento que «Mis proyectos»: nombre normalizado y comuna.
+const groupKey=u=>[fold(String(u.project ?? '')),u.district].join('/')
+const validId=id=>/^[A-Z0-9]{8}$/.test(id ?? '')
+// `proyecto` identifica el edificio con cualquiera de sus unidades. Nunca
+// elige por el comprador la unidad de la que proviene el identificador.
+const anchor=validId(params.get('proyecto'))?params.get('proyecto'):''
+let units,sales,selected='',filter='',search='',timer,building=null,missing=false
 const byId=new Map()
 async function api(path,action){
   const response=await fetch('/api/'+path,action?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(action)}:{cache:'no-store'})
@@ -34,14 +40,18 @@ function notice(text){
 }
 function locationFor(sale){
   const query=new URLSearchParams()
+  if(building)query.set('proyecto',building.anchor)
   if(selected)query.set('unidad',selected)
   if(sale)query.set('propuesta',sale.id)
   history.replaceState(null,'',location.pathname+(query.size?'?'+query:''))
   connectHeader()
 }
+// Desde un edificio el visor vuelve a la lista de ese edificio con los
+// identificadores de la sesión. Los enlaces por unidad y la lista global se conservan.
 function designUrl(id){
-  const view=new URL('/?s='+id+'&vista=planta',location.origin)
-  if(!selected)view.searchParams.set('desde','propuestas')
+  const view=new URL('/?s='+encodeURIComponent(id)+'&vista=planta',location.origin)
+  if(building)view.searchParams.set('desde','edificio')
+  else if(!selected)view.searchParams.set('desde','propuestas')
   return view
 }
 const winner=id=>sales.find(s=>s.unitId===id && s.status==='reserved')
@@ -57,7 +67,19 @@ function unitOptions(id,creating=false){
   }).join('')
 }
 function picker(){
-  return fieldSelect(`<select id="unit-filter" aria-label="Filtrar por unidad"><option value="">Todas las unidades</option>${unitOptions(selected)}</select>`)
+  const all=building?'Todos los departamentos':'Todas las unidades'
+  return fieldSelect(`<select id="unit-filter" aria-label="Filtrar por unidad"><option value="">${all}</option>${unitOptions(selected)}</select>`)
+}
+function title(){
+  if(!building)return '<div><p class="eyebrow">Sala de ventas</p><h1>Propuestas</h1></div>'
+  return `<div class="building-title"><p class="eyebrow">Propuestas</p><h1>${esc(building.name)}</h1>
+    <p class="building-place">${esc(building.district)} · ${units.length===1?'1 departamento':units.length.toLocaleString('es-CL')+' departamentos'}</p></div>`
+}
+// Una referencia inválida no abre la sala de otro edificio por defecto.
+function lost(){
+  document.title='Propuestas · HABITA'
+  main.innerHTML=`<section class="empty"><p>No encontramos ese edificio. Puede que se haya eliminado.</p>
+    <p><a href="/unidades.html">Volver a Mis proyectos ${icon('arrow')}</a></p></section>`
 }
 // Mismo encuadre del departamento de muestra en dos estilos. Nunca se
 // presenta una imagen de ejemplo como si fuera una visita registrada.
@@ -85,10 +107,12 @@ function welcome(){
   sample.querySelector('input').oninput=e=>sample.style.setProperty('--cut',e.target.value+'%')
 }
 function render(){
-  if(!sales.length){
+  if(missing)return lost()
+  if(!sales.length && !building){
     welcome()
     return
   }
+  if(building)document.title='Propuestas · '+building.name+' · HABITA'
   const scoped=sales.filter(s=>!selected || s.unitId===selected)
   const saved=scoped.filter(s=>s.saved).length
   const reserved=scoped.filter(s=>s.status==='reserved').length
@@ -97,7 +121,7 @@ function render(){
   const due=scoped.filter(s=>s.next && s.next<=today()).length
   main.innerHTML=`<section class="book">
     <div class="title-line">
-      <div><p class="eyebrow">Sala de ventas</p><h1>Propuestas</h1></div>
+      ${title()}
       <div class="actions">${!current && firstAvailable()?createButton:''}</div>
     </div>
     <div class="scope">
@@ -150,6 +174,7 @@ function results(scoped){
   const host=main.querySelector('#results')
   if(!matches.length){
     host.innerHTML=scoped.length?'<p class="empty">Sin coincidencias. <button data-clear>Limpiar filtros</button></p>':
+      building && !selected?`<p class="empty">Aún no hay propuestas en este edificio.${firstAvailable()?' Crea la primera con <b>Nueva propuesta</b>.':''}</p>`:
       '<p class="empty">Aún no hay propuestas para este departamento.</p>'
     return
   }
@@ -173,11 +198,15 @@ function results(scoped){
 // El alias se guarda en la sala. Solo el encargo va a la conversación
 // de la sesión elegida, sin preferencias en la URL.
 function newSale(prefill=''){
-  const first=selected && !winner(selected)?selected:firstAvailable()?.id
-  if(!first)return notice('Todas las unidades tienen una reserva vigente.')
+  const available=firstAvailable()
+  if(!available)return notice('Todas las unidades tienen una reserva vigente.')
+  // En un edificio con varios departamentos el ejecutivo elige la unidad.
+  // Con uno solo, o con la unidad ya filtrada, se muestra seleccionada.
+  const first=selected && !winner(selected)?selected:building && units.length>1?'':available.id
+  const choose=first?'':'<option value="" disabled selected>Elige el departamento</option>'
   createDialog.innerHTML=`<form autocomplete="off">
-    ${heading('new-title','Sala de ventas','Nueva propuesta')}
-    <label>Departamento${fieldSelect(`<select name="unitId" required>${unitOptions(first,true)}</select>`)}</label>
+    ${heading('new-title',building?building.name:'Sala de ventas','Nueva propuesta')}
+    <label>Departamento${fieldSelect(`<select name="unitId" required>${choose}${unitOptions(first,true)}</select>`)}</label>
     <label>Alias del comprador
       <input autofocus required minlength="2" maxlength="40" name="alias" placeholder="Ej. Visita A" aria-describedby="privacy"></label>
     <p class="hint" id="privacy">Usa un alias sin RUT ni datos de contacto.</p>
@@ -188,10 +217,14 @@ function newSale(prefill=''){
   const form=createDialog.querySelector('form')
   const field=form.elements.brief
   field.value=prefill
-  let key=crypto.randomUUID()
-  form.oninput=()=>{key=crypto.randomUUID();form.querySelector('.error').textContent=''}
+  // El mismo identificador se reutiliza al reintentar sin cambios. Un
+  // segundo envío mientras se crea la propuesta no genera otra.
+  let key=crypto.randomUUID(),sending=false
+  form.oninput=()=>{if(!sending)key=crypto.randomUUID();form.querySelector('.error').textContent=''}
   form.onsubmit=async e=>{
     e.preventDefault()
+    if(sending)return
+    sending=true
     const text=field.value.trim()
     const {unitId,alias}=Object.fromEntries(new FormData(form))
     const error=form.querySelector('.error')
@@ -208,13 +241,18 @@ function newSale(prefill=''){
         view.searchParams.set('encargo','1')
       }
       createDialog.close()
+      form.dataset.leaving='true'
       location.assign(view)
     }catch(err){
       error.textContent=err.message
       if(err.status===409)await synchronize()
-    }finally{busy(form,false)}
+    }finally{
+      // Al abrir el visor el formulario queda bloqueado hasta salir de la página.
+      if(!form.dataset.leaving){busy(form,false);sending=false}
+    }
   }
   createDialog.showModal()
+  if(!first)form.elements.unitId.focus()
 }
 function busy(form,flag){
   for(const field of form.elements)field.disabled=flag
@@ -318,9 +356,18 @@ let generation=0
 async function synchronize(initial=false){
   const sequence=++generation
   try{
-    const [plans,data]=await Promise.all([api('properties/index'),api('sales')])
+    // El índice omite el proyecto. Para un edificio se leen las fichas visibles.
+    const [plans,data]=await Promise.all([anchor?api('properties').then(r=>r.units):api('properties/index'),api('sales')])
     if(generation!==sequence)return
-    units=plans.sort((a,b)=>a.label.localeCompare(b.label,'es-CL',{numeric:true}))
+    let rows=plans
+    if(anchor){
+      const origin=plans.find(u=>u.id===anchor)
+      missing=!origin
+      building=origin?{anchor,key:groupKey(origin),name:origin.project,district:origin.district}:null
+      rows=origin?plans.filter(u=>groupKey(u)===building.key):[]
+    }
+    units=rows.map(({id,label,district,unit,role})=>({id,label,district,unit,role}))
+      .sort((a,b)=>a.label.localeCompare(b.label,'es-CL',{numeric:true}))
     byId.clear()
     for(const u of units)byId.set(u.id,u)
     sales=data.sales.filter(s=>byId.has(s.unitId))
@@ -328,11 +375,20 @@ async function synchronize(initial=false){
       const id=params.get('unidad')
       if(byId.has(id))selected=id
       else if(id)notice('No encontramos esa unidad. Revisa las disponibles.')
+      let saved=null
+      try{
+        saved=sessionStorage.getItem('habita.saved')
+        sessionStorage.removeItem('habita.saved')
+      }catch{}
+      if(saved && building)notice(saved)
     }
     render()
     if(initial){
       const sale=sales.find(s=>s.id===params.get('propuesta'))
-      if(params.has('propuesta') && (!sale || (params.has('unidad') && sale.unitId!==selected)))notice('No encontramos esa propuesta en la unidad.')
+      if(params.has('propuesta') && (!sale || (params.has('unidad') && sale.unitId!==selected))){
+        notice(building?'No encontramos esa propuesta en este edificio.':'No encontramos esa propuesta en la unidad.')
+        locationFor()
+      }
       else if(sale)showDetails(sale)
       else if(selected && params.get('nueva')==='1'){
         locationFor()

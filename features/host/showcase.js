@@ -48,10 +48,10 @@ async function seed(dataDir) {
   const portfolio = createPortfolio(dataDir)
   const sales = createSales(dataDir, portfolio)
   const store = createMarketStore(dataDir, undefined, undefined, portfolio.get, sales)
-  function visit(project, area, bedrooms, north, alias, geometry) {
+  function visit(project, area, bedrooms, north, alias, geometry, plan) {
     const solar = {lat:-33.45423, lon:-70.59367, north, zone:'America/Santiago'}
     const {units:[unit]} = portfolio.act({
-      type:'create', role:'inmobiliaria', project, district:'Ñuñoa', geometry,
+      type:'create', role:'inmobiliaria', project, district:'Ñuñoa', geometry, plan,
       units:[{unit:'604', floor:6, area, bedrooms, bathrooms:1, solar}],
     })
     return sales.act({type:'create', unitId:unit.id, alias, requestId:randomUUID()}).sale
@@ -63,9 +63,13 @@ async function seed(dataDir) {
   const source=await readFile(file)
   const {data,info} = await sharp(source).ensureAlpha().raw().toBuffer({resolveWithObject:true})
   const {width,depth,walls} = tracePlan({...info,data}, 65)
-  const tour = visit('Arrayán', 65, 2, 180, 'Visita 604', {width,depth,walls,height:2.55,scale:'area'})
+  // El PNG intacto mide 10 m de ancho en un marco de 1.000 px: la escala queda verificada.
+  const tour = visit('Arrayán', 65, 2, 180, 'Visita 604', {width,depth,walls,height:2.55,scale:'width'},
+    {source:'unit', calibration:{pixels:1000, meters:10}})
   await saveExample(dataDir,portfolio,tour.unitId,source)
+  // La muestra nueva parte sin puesto de trabajo. El comprador puede pedirlo
+  // por voz o conversación. Las salas ya creadas conservan su visita guardada.
   const {version} = store.get(tour.id)
-  await store.act(tour.id, {type:'configure', version, patch:{work:true, budget:2_500_000}})
+  await store.act(tour.id, {type:'configure', version, patch:{work:false, budget:2_500_000}})
   return {dataDir, cover:{pilot:pilot.id, tour:tour.id}}
 }

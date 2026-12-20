@@ -6,6 +6,7 @@ import { editView } from './photo/edit-view.js'
 import { legacyFurnitureKey } from './photo/furniture.js'
 import { buildLayout, createWorld, layoutReady } from './scene-layout.js'
 import { builtInKitchen } from './plan-architecture.js'
+import { bathroomReserves } from './bath-fixtures.js'
 import { spaces,inSpace,kitchenReserves } from './room-space.js'
 import { planDecor } from './plan-decor.js'
 import { buildBatches } from './batches.js'
@@ -170,7 +171,10 @@ export function createScene(stage, onSelect, plan=null, studio=null, onWalk=()=>
     desiredY = 0,
     framingZoom = null,
     comparison = null
+  // «furnished» distingue la propuesta amoblada de la cantidad de piezas del
+  // catálogo: un mueble propio sigue a la vista aunque se quite el último producto.
   let pieces = [],
+    furnished = false,
     clearances = [],
     furnishing = null,
     showing = false,
@@ -291,6 +295,7 @@ export function createScene(stage, onSelect, plan=null, studio=null, onWalk=()=>
   }
   function display(state, visible, preview = null, conflict = null) {
     furnishing = null
+    furnished = !!visible
     const find=sku=>state.catalog.find(i=>i.sku===sku)
     const chosen=place=>place.sku ?? state.settings.choices?.[place.kind] ?? state.quote.lines.find(line=>line.kind===place.kind)?.sku
     const replacement=place=>preview?.[place.id] ?? (place.sku ? null : preview?.[place.kind])
@@ -317,7 +322,7 @@ export function createScene(stage, onSelect, plan=null, studio=null, onWalk=()=>
         accents=planDecor(T,plan,base,reserves(base),state.kitchen)
         home.add(kitchen,accents)
       }
-      clearances.push(...kitchenReserves(state.kitchen))
+      clearances.push(...kitchenReserves(state.kitchen),...bathroomReserves(plan))
       if(accents.userData.reserve)clearances.push(accents.userData.reserve)
     }
     photo.display(state,clearances,accents?.userData.reserve)
@@ -338,7 +343,14 @@ export function createScene(stage, onSelect, plan=null, studio=null, onWalk=()=>
     const queue = state.quote.schedule
     const originalTV = find(state.quote.lines.find(l=>l.kind==='tv')?.sku)
     const tv = find(preview?.tv) ?? originalTV
-    const carpet = find(preview?.rug ?? state.quote.lines.find(l=>l.kind==='rug')?.sku)
+    // La mesa de centro solo se eleva sobre una alfombra presente bajo su centro.
+    const rugs = state.placements.filter(place=>place.kind==='rug').map(place=>({place,
+      item:find(replacement(place)) ?? find(chosen(place))})).filter(rug=>rug.item)
+    const support = ({x,z}) => rugs.find(({place,item})=>{
+      const a = place.angle*Math.PI/180, dx = x-place.x, dz = z-place.z
+      return Math.abs(dx*Math.cos(a)-dz*Math.sin(a))<=item.width/200 &&
+        Math.abs(dx*Math.sin(a)+dz*Math.cos(a))<=item.depth/200
+    })?.item
     state.placements.forEach((place, i) => {
       const original=find(chosen(place))
       if(!original)return
@@ -362,7 +374,7 @@ export function createScene(stage, onSelect, plan=null, studio=null, onWalk=()=>
         slot:place.slot ?? legacyFurnitureKey(state.placements,i),
         item,
         screen,
-        floor: item.kind==='coffee' ? (carpet?.height ?? 0) / 100 : 0,
+        floor: item.kind==='coffee' ? (support(place)?.height ?? 0) / 100 : 0,
         delay: (place.x < -1 ? 0 : place.z < -0.45 ? 380 : 870) + i * 40,
         target: old?.target ?? vector(place.x, 0, place.z),
       })
@@ -384,7 +396,7 @@ export function createScene(stage, onSelect, plan=null, studio=null, onWalk=()=>
   }
   function furnish(state,visible) {
     if (reduce) return display(state,visible)
-    const from = furnishing?.amount ?? Number(!!pieces.length)
+    const from = furnishing?.amount ?? Number(furnished)
     if (visible) display(state,true)
     else canvas.setAttribute('aria-description','Unidad sin amoblar')
     furnishing = { from, amount:from, to:Number(visible), start:null }
@@ -414,6 +426,7 @@ export function createScene(stage, onSelect, plan=null, studio=null, onWalk=()=>
         if (!change.to) {
           for (const p of pieces) scene.remove(p.mesh)
           pieces=[]
+          furnished=false
         }
         furnishing=null
       }
@@ -520,9 +533,10 @@ export function createScene(stage, onSelect, plan=null, studio=null, onWalk=()=>
     const walls = opening === null ? 0 : 1 - smooth(clamp((now - opening - 120) / 1010, 0, 1))
     // Recuperar las ventanas y los muros antes de entrar bajo la losa.
     const enteringRoom = (studio || flight?.upper) && clearances.length ? smooth(clamp((4.8-camera.position.y)/1.85,0,1)) : 0
-    cut(camera, inside, reduce ? 1000 : dt, Math.max(walls,enteringRoom))
-    kitchen?.userData.cut?.(camera,inside)
-    accents?.userData.cut?.(camera,inside)
+    // Muros, muebles altos y cuadros crecen juntos y piden cuadros mientras cambian.
+    const step = reduce ? 1000 : dt, raised = Math.max(walls,enteringRoom)
+    const growing = [cut(camera, inside, step, raised), kitchen?.userData.cut?.(camera,inside,step,raised)].some(Boolean)
+    accents?.userData.cut?.(camera,inside,cut.level)
     if (shift) {
       const t = reduce ? 1 : clamp((now - shift.start) / shift.duration, 0, 1)
       separation = T.MathUtils.lerp(shift.from, shift.to, smooth(t))
@@ -535,7 +549,7 @@ export function createScene(stage, onSelect, plan=null, studio=null, onWalk=()=>
     shadow.visible = separation < 0.88
     shadow.position.y = -0.281 - separation * 4
     camera.updateMatrixWorld()
-    photo.visible(!!edit || pieces.length && !supplier && !exploded && separation<.04 && !showing)
+    photo.visible(!!edit || furnished && !supplier && !exploded && separation<.04 && !showing)
     batches.update(separation, camera, supplier, exploded)
     let count = 0,
       subtotal = 0
@@ -618,7 +632,7 @@ export function createScene(stage, onSelect, plan=null, studio=null, onWalk=()=>
     if (showing) onArrival(count, subtotal)
     if (showing && entering && !flight) endShow(true)
     // Completar el muestreo también tras una compilación inicial lenta.
-    if (!pending && (settling || moving || steering || now < until || flight || showing || shift)) pending = requestAnimationFrame(frame)
+    if (!pending && (settling || moving || growing || steering || now < until || flight || showing || shift)) pending = requestAnimationFrame(frame)
   }
   function endShow(interior = false) {
     showing = false

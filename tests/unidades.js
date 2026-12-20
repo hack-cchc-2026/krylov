@@ -58,9 +58,17 @@ try {
     if(scene==='review')await el('.review').waitFor()
     else if(scene)await step(scene)
   }
+  // Guardar lleva a las propuestas del edificio, sin crear ninguna. El
+  // encabezado de esa lista vuelve a la gestión del mismo edificio.
   const saveBuilding=async()=>{
+    assert.match(await el('[data-action=save]').innerText(),/ir a propuestas/)
+    const before=(await (await page.request.get(root+'/api/sales')).json()).sales.length
     await click('save')
-    await el('.saved-units').waitFor()
+    await page.waitForURL(url=>url.pathname==='/ventas.html' && url.searchParams.has('proyecto'))
+    await el('.book').waitFor()
+    assert.equal((await (await page.request.get(root+'/api/sales')).json()).sales.length,before)
+    await el('.route-back').click()
+    await el('.project-units').waitFor()
   }
   const model=()=>el('.plan-frame canvas').waitFor()
   const rows=el('.unit-results article.row')
@@ -221,7 +229,8 @@ try {
     if(small)assert.ok(walls.some(w=>w.x1===1 && w.x2===1),'Espejo de '+u.unit)
   }
   assert.equal(await imageWidth(cover),coverWidth)
-  assert.equal(await el('a[href^="/ventas.html"]').count(),0)
+  assert.deepEqual(await el('a[href^="/ventas.html"]').evaluateAll(links=>links.map(a=>a.getAttribute('href'))),
+    ['/ventas.html?proyecto='+new URL(page.url()).searchParams.get('proyecto')])
   await el('.project-model [data-level="5"] text').click()
   assert.equal(await floor.inputValue(),'5')
   assert.equal(await rows.count(),4)
@@ -296,8 +305,14 @@ try {
   await shot('plano-movil')
   await next('review')
   await click('save')
-  await page.waitForURL(url=>url.pathname==='/' && url.searchParams.has('s'))
+  await page.waitForURL(url=>url.pathname==='/ventas.html')
   const individual=(await items()).at(-1)
+  assert.equal(new URL(page.url()).searchParams.get('proyecto'),individual.id)
+  assert.equal(await el('.book h1').innerText(),'Los Aromos')
+  // La vista previa de la unidad sigue disponible desde Mis proyectos.
+  await page.goto(root+'/unidades.html')
+  await el('.tile-body[aria-label="Ver en 3D · Los Aromos 1504"]').click()
+  await page.waitForURL(url=>url.pathname==='/' && url.searchParams.has('s'))
   assert.equal(new URL(page.url()).searchParams.get('s'),individual.id)
   assert.equal(individual.label,'Los Aromos 1504')
   assert.equal(individual.district,'Concepción')
