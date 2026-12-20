@@ -24,6 +24,7 @@ const capture=async name=>{
   await page.screenshot({path:process.env.EVIDENCE+'/'+name+'.png'})
 }
 try {
+  if(process.platform==='darwin')process.env.CFFIXED_USER_HOME??=dataDir
   browser=await launchBrowser()
   page=await browser.newPage({locale:'es-CL',viewport:{width:1366,height:860},reducedMotion:'reduce'})
   page.setDefaultTimeout(12000)
@@ -58,6 +59,10 @@ try {
   await el('[data-action=moveFurniture]').click()
   await el('#photoEdit').waitFor()
   assert.equal(await el('#photoDimensions').innerText(),size)
+  await el('#photoMore').click()
+  assert.ok(await el('#photoExport').isHidden())
+  assert.ok(await el('#photoRemove').isVisible())
+  await page.keyboard.press('Escape')
   assert.ok(await el('#photoResize').isHidden() || await el('#photoResize').isDisabled())
   await el('#photoMove').focus()
   await page.keyboard.press('Control+ArrowUp')
@@ -87,13 +92,11 @@ try {
   await el('#photo3D').click()
   assert.equal(Number(await el('#photoAngle').inputValue()),angle)
   assert.equal(await el('#photoDimensions').innerText(),size)
+  assert.deepEqual((await state()).placements,initial.placements)
   await el('#photoApply').click()
   await el('#photoEdit').waitFor({state:'hidden'})
-  assert.deepEqual((await state()).placements,initial.placements)
-  await el('[data-action=unfold]').click()
-  await el('#request [type=submit]').click()
-  await el('#request').waitFor({state:'hidden'})
   const saved=await state()
+  assert.equal(saved.version,initial.version+1)
   const index=initial.placements.map(p=>p.kind).indexOf('chair',initial.placements.findIndex(p=>p.kind==='chair')+1)
   const key=furnitureKey(initial.placements,index)
   assert.deepEqual(Object.keys(saved.settings.furnitureMoves),[key])
@@ -123,18 +126,22 @@ try {
   await page.waitForFunction(()=>window.chairs()[1].x> -1.55)
   await el('#photoCancel').click()
   await page.waitForFunction(x=>window.chairs()[1].x===x,moved.x)
-  assert.deepEqual((await state()).placements,expected)
+  const cancelled=await state()
+  assert.equal(cancelled.version,saved.version)
+  assert.deepEqual(cancelled.placements,expected)
 
   // El diseño base de la unidad también permite distribuir sus muebles
   // aunque no tenga una propuesta comercial ni habilite la carga de fotos.
   await page.setViewportSize({width:390,height:810})
   await page.goto(root+'/?vista=planta&s='+initial.unit.id+'&desde=inicio')
   await el('#voice-start').waitFor()
+  assert.ok(await el('[data-action=photo]').isHidden())
   await chairs()
   await el('[data-action=menu]').click()
   await el('[data-action=arrangeFurniture]').click()
   await el('[data-action=moveFurniture][data-index="'+index+'"]').click()
   await el('#photo2D').click()
+  assert.ok(await el('#photoMore').isHidden())
   await el('#photoRoom').selectOption({label:'Dormitorio 2'})
   await el('#photoTurn').click()
   assert.ok(await el('#photoApply').isEnabled(),await el('#photoMessage').innerText())
@@ -144,7 +151,7 @@ try {
   await el('#photoEdit').waitFor({state:'hidden'})
   assert.deepEqual((await state()).placements,expected)
   assert.deepEqual(errors,[])
-  console.log('Segunda silla movida y girada en 2D y 3D. Se verificaron restricciones, medidas, guardado, cotización y cancelación.')
+  console.log('Segunda silla movida y girada en 2D y 3D. Se verificaron restricciones, medidas y cotización.',{antes:initial.version,aplicada:saved.version,cancelada:cancelled.version})
 } catch(error) {
   if(page) {
     await capture('silla-error')

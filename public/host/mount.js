@@ -1,7 +1,7 @@
 import { mergePatch } from './commands.js'
 
 // Un montaje por visita. El elemento de cada módulo vive fuera de #app.
-export function createHost({scene,snapshot,show,notify}) {
+export function createHost({scene,snapshot,show,notify,autoSave=()=>false,commit,restore,remove}) {
   let revision = 0, closed = false
   const subscribers = new Set()
   const modules = new Map()
@@ -34,18 +34,60 @@ export function createHost({scene,snapshot,show,notify}) {
     if (closed || expected!==revision || snapshot().state.id!==saleId)
       throw new Error('Cambió el borrador. Repite el ajuste.')
   }
-  async function simulate(delta,expected,estimate,compact=false) {
+  async function simulate(delta,expected,{estimate=false,compact=false,palette=false}) {
     check(expected)
     const {patch,state} = snapshot()
     const combined = mergePatch(patch,delta)
-    const result=await show(combined,()=>check(expected),estimate,compact)
+    if (delta.style && !delta.choices) {
+      // Al elegir otra paleta solo sobreviven las sustituciones protegidas.
+      const locks=combined.locks ?? state.settings.locks
+      for (const kind of Object.keys(combined.choices)) if (!locks.includes(kind)) delete combined.choices[kind]
+      if (!Object.keys(combined.choices).length) delete combined.choices
+    }
+    const result=await show(combined,()=>check(expected),estimate,compact,palette)
     check(expected)
     if (snapshot().state.version!==state.version) throw new Error('Cambió la propuesta.')
     change()
     return estimate?{...read(),lowest:result?.lowest}:read()
   }
-  const preview=(delta,expected,compact=false)=>simulate(delta,expected,false,compact)
-  const estimate=(delta,expected)=>simulate(delta,expected,true)
+  const preview=(delta,expected,compact=false)=>simulate(delta,expected,{compact})
+  const estimate=(delta,expected)=>simulate(delta,expected,{estimate:true})
+  const choose=(delta,expected)=>simulate(delta,expected,{
+    compact:!!delta.style,palette:!!delta.style && Object.keys(delta).length===1,
+  })
+  // La simulación debe terminar sobre la versión original. Solo una decisión
+  // del comprador puede promover su resultado a la versión siguiente.
+  async function accept(expected) {
+    check(expected)
+    if (!autoSave()) return read()
+    const {patch,state}=snapshot()
+    await commit(patch,state)
+    check(expected)
+    change()
+    return read()
+  }
+  async function apply(delta,expected,compact=false) {
+    check(expected)
+    if (unitDesign) return preview(delta,expected,compact)
+    if (!autoSave()) throw new Error('Esta propuesta no admite cambios.')
+    await commit(mergePatch(snapshot().patch,delta))
+    check(expected)
+    change()
+    return read()
+  }
+  function discard(before,expected) {
+    check(expected)
+    if (before.saleId!==saleId || before.version!==snapshot().state.version) return
+    restore(before)
+    change()
+  }
+  async function removeFurniture(index,expected) {
+    check(expected)
+    if (!autoSave()) throw new Error('Esta propuesta no admite cambios.')
+    if (!await remove(index)) return null
+    change()
+    return read()
+  }
   function subscribe(fn) {
     if (closed) throw new Error('Visita cerrada.')
     subscribers.add(fn)
@@ -63,6 +105,7 @@ export function createHost({scene,snapshot,show,notify}) {
       const feature = await import('/'+key+'/index.js')
       if (closed) return
       const api = await feature.mount({slot,scene,baseUrl:'/api/visits/'+saleId+'/'+key,read,preview,
+        autoSave,apply,discard,removeFurniture,
         subscribe:listen,notify,deferred:deferred.has(key)})
       if (!api || typeof api.run!=='function' || typeof api.destroy!=='function')
         throw new Error('El módulo no implementa run y destroy.')
@@ -126,7 +169,7 @@ export function createHost({scene,snapshot,show,notify}) {
     modules.clear()
     deferred.clear()
   }
-  return {read,preview,estimate,change,subscribe,run,destroy,ready,unitDesign,load,
+  return {read,preview,estimate,choose,accept,autoSave,apply,discard,removeFurniture,change,subscribe,run,destroy,ready,unitDesign,load,
     has:key=>modules.has(key) || deferred.has(key),
     photoOnly:()=>modules.get('items')?.photoOnly===true}
 }

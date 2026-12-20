@@ -1475,3 +1475,24 @@ article { padding: 16px; margin: 9px 0; }
   font-weight:630; padding:10px 16px; margin:6px 0;
 }
 .commercial aside .move-furniture:hover { background:#d7e7dc }
+
+@media screen {
+  #app header [data-action=photo] { white-space:nowrap; }
+  #app header [data-action=photo][hidden] { display:none; }
+}
+@media screen and (max-width: 820px) {
+  #app header [data-action=photo] { font-size:0; gap:0; width:36px; padding:0; }
+  #app header [data-action=photo] svg { display:block; width:19px; height:19px; }
+}
+
+#remove-furniture {
+  width:min(380px,calc(100vw - 32px)); padding:24px; border:0; border-radius:20px;
+  background:var(--paper); color:var(--ink); box-shadow:0 20px 60px #081f1833;
+}
+#remove-furniture::backdrop { background:#0c261e70; }
+#remove-furniture form, #remove-furniture label { display:grid; gap:10px; }
+#remove-furniture h2 { margin:0; font-size:21px; text-wrap:balance; }
+#remove-furniture p { margin:0 0 6px; line-height:1.4; }
+#remove-furniture select { padding:10px; border:1px solid #203e3033; border-radius:10px; background:transparent; color:inherit; }
+#remove-furniture button { min-height:42px; justify-content:center; }
+#remove-furniture [value=all] { border:1px solid #203e3033; border-radius:24px; }

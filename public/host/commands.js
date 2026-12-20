@@ -78,12 +78,31 @@ export function sceneContext(state,selection,focus) {
   return context.join('. ')+'.'
 }
 
+export const hasWorkspace=state=>['desk','office'].every(kind=>
+  state.placements?.filter(place=>place.kind===kind).length===1)
+export const missingWorkspace='No pude incorporar el escritorio con su silla. Revisa el espacio disponible y las piezas protegidas.'
+
+// Aplicar solo al pedido explícito, antes de combinarlo con el formulario.
+// El motor conserva la lista completa y admite claves con o sin recinto.
+export function workspacePatch(settings,delta) {
+  const removed=settings.removedFurniture
+  if (delta.work!==true || !removed?.length) return delta
+  const slot=key=>key?.match(/^(?:[^:]+:)?((?:desk|office):\d+)$/)?.[1]
+  const keep=removed.filter(key=>{
+    const target=slot(key)
+    return !target || settings.locks.includes(target.split(':')[0]) ||
+      settings.customItems?.some(item=>slot(item.slot)===target)
+  })
+  return keep.length===removed.length ? delta : {...delta,removedFurniture:[...new Set(keep)]}
+}
+
 export function voiceTools({rooms,current,work,selection,items,offers,state,focus}) {
+  if (state?.placements) work=hasWorkspace(state)
   const available=structuredClone(tools)
   const tool=name=>available.find(t=>t.name===name)
   const camera=tool('setView')
   camera.parameters.properties.view.enum=[...rooms.map(([id])=>id),'current']
-  if (!work) camera.parameters.properties.view.enum.push('workspace')
+  if (!work && !rooms.some(([id])=>id==='workspace')) camera.parameters.properties.view.enum.push('workspace')
   camera.description+=' '+rooms.map(([id,label])=>id+'='+label).join(', ')+'. Actual '+current+'. workspace=pieza con escritorio.'
   if (!work) camera.description+=' Requiere crear el puesto con work=true.'
   tool('previewDesign').description+=' Puesto '+(work?'activo':'inactivo')+'.'
@@ -164,6 +183,12 @@ export function visitCommands(text,rooms=[],split=true) {
         return requests.flat()
     }
   }
+  const style=words.match(/^(?:elige|selecciona|pon|cambia a) (?:el )?estilo ([a-z ]+)[.,]?$/)
+  if (style) {
+    const name=Object.keys(marketStyles).find(key=>
+      marketStyles[key].title.toLowerCase().normalize('NFD').replace(/\p{Mark}/gu,'').replaceAll('-',' ')===style[1])
+    if (name) return [{name:'previewDesign',args:{style:name}}]
+  }
   const budget=budgetCommand(words)
   if (budget) return [budget]
   if (/\b\d{7,}\b/.test(source)) return
@@ -175,11 +200,15 @@ export function visitCommands(text,rooms=[],split=true) {
   const add = (name,args={})=>calls.push({name,args})
   const amount = words.match(/\b(\d+(?:[.,]\d+)?)\s*uf\b/)
   const total = amount && includesServices(words)
+  const work=words.match(/^(?:agrega|pon(?:me)?|quita|saca|sin|vuelve a (?:agregar|poner)) (?:nuevamente |de nuevo )?(?:un |el )?(.+?)[.,]?$/)
   if (total) {
     const args = {totalUf:Number(amount[1].replace(',','.'))}
     if (/\b(?:escritorio|trabaj\w* (?:desde |en )?casa|teletrabajo)\b/.test(words))
       args.work = !/\b(?:sin|quita|saca|no quiero) (?:el )?escritorio/.test(words)
     add('previewDesign',args)
+  } else if (/^trabajo (?:en|desde) casa[.,]?$/.test(words) ||
+    work && /^(?:escritorio(?: (?:con|y) (?:su |la )?silla)?|puesto de trabajo)$/.test(work[1])) {
+    add('previewDesign',{work:!/^(quita|saca|sin)/.test(words)})
   } else if (/\b(?:vuelve|volver|restaura|recupera|regresa)\b.*\b(?:anterior|original|primero|escritorio|silla)\b/.test(words)) {
     add('restoreItem', /escritorio/.test(words)?{slot:'desk:0'}:{})
   } else if (/\b(?:enlace|link|otra tienda|externo)\b/.test(words) && /\b(?:prueba\w*|pon|usa|agrega|muestra)\b/.test(words)) {
@@ -189,8 +218,6 @@ export function visitCommands(text,rooms=[],split=true) {
   } else if (/\b(?:financiad[ao]|financiara|financiamiento|credito|dividendo)\b/.test(words)) {
     add('simulateCredit', amount?{extraUf:Number(amount[1].replace(',','.'))}:{})
   } else if (/\b(?:cuanto (?:pago|pagaria|es el total|cuesta (?:todo|al final))|total con servicios|ver total)\b/.test(words)) add('readQuote')
-  else if (/^(?:trabajo (?:en|desde) casa|(?:agrega|pon(?:me)?|quita|saca|sin) (?:un |el )?escritorio)[.,]?$/.test(words))
-    add('previewDesign',{work:!/^(quita|saca|sin)/.test(words)})
   const view = {planta:'home',plano:'home',recorrido:'inside',living:'inside',comedor:'living',cocina:'kitchen',dormitorio:'bedroom',bano:'bathroom'}
   for (const [id,label] of rooms) view[label.toLowerCase().normalize('NFD').replace(/\p{Mark}/gu,'')]=id
   const zoom=/\b(?:acerca\w*|zoom in)\b/.test(words)?'in':/\b(?:aleja\w*|zoom out)\b/.test(words)?'out':undefined

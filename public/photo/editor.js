@@ -133,7 +133,9 @@ export function mountEditor(host) {
     rename.querySelector('svg').style.display=rename.disabled?'none':''
     rename.title=rename.disabled?'': 'Cambiar nombre'
     rename.setAttribute('aria-label',rename.disabled?model.name:'Cambiar nombre')
-    get('photoMore').hidden=rename.disabled
+    get('photoMore').hidden=rename.disabled && !host.autoSave()
+    get('photoExport').hidden=rename.disabled
+    get('photoRemove').hidden=!!session.beforeGeneration
     get('photoOrigin').textContent=session.fixed?'Medidas fijas':'Mi mueble'
     get('photoResize').hidden=get('photoResize').disabled=session.fixed
     for(const input of [scale,...Object.values(fields)])input.disabled=session.fixed
@@ -200,14 +202,14 @@ export function mountEditor(host) {
   }
   name.onblur=renameDone
   function keydown(event) {
-    if(event.key!=='Escape' || event.isComposing)return
+    if(event.key!=='Escape' || event.isComposing || event.target.closest?.('dialog'))return
     event.preventDefault()
     event.stopImmediatePropagation()
     if(!name.hidden) {
       name.value=title.textContent
       renameDone()
     } else if(!options.hidden)more(false)
-    else if(!field.disabled)close(true)
+    else if(!field.disabled)cancel()
   }
   panel.onkeydown=event=>{
     if(!event.target.matches('input'))return
@@ -217,14 +219,14 @@ export function mountEditor(host) {
       event.target.blur()
     }
   }
-  function open(index=null,photoIndex=0) {
+  function open(index=null,photoIndex=0,beforeGeneration=null) {
     if(session)return
     const {state,revision}=host.read()
     const place=index!=null && state.placements[index]
     const model=index==null ? photoModels(state.settings)[photoIndex] :
       place && itemAt(state,place)
     if(!model || (index==null && !state.sale))return
-    if(state.approved || state.prepared) {
+    if(state.approved || state.prepared || (state.sale && !host.autoSave())) {
       if(index==null)show(host.scene.photoModel(photoIndex),state,photoIndex)
       return
     }
@@ -236,7 +238,7 @@ export function mountEditor(host) {
       delete document.body.dataset.photoEditing
       return
     }
-    session={model,revision,controls,index,photoIndex,state,flat:false,fixed:index!=null || !!model.source}
+    session={model,revision,controls,index,photoIndex,state,beforeGeneration,flat:false,fixed:index!=null || !!model.source}
     const outside=new Option('Elegir ambiente','')
     outside.disabled=true
     room.replaceChildren(...environments(state).map((label,i)=>new Option(label,i)),outside)
@@ -245,6 +247,7 @@ export function mountEditor(host) {
     if(!controls.check().ok)setView(true)
     get('photo'+(tool==='move'?'Move':'Resize')).focus({preventScroll:true})
     window.addEventListener('keydown',keydown,true)
+    return true
   }
   function close(discard) {
     const {controls}=session
@@ -254,6 +257,12 @@ export function mountEditor(host) {
     delete document.body.dataset.photoApplying
     controls.end(discard)
     session=null
+  }
+  function cancel() {
+    const {beforeGeneration,revision}=session
+    close(true)
+    // Restaurar la malla no elimina un modelo nuevo de la colección del borrador.
+    if(beforeGeneration && host.read().revision===revision)host.discard(beforeGeneration,revision)
   }
   function draft() {
     return {...session.model,name:title.textContent,transform:session.controls.transform()}
@@ -275,22 +284,32 @@ export function mountEditor(host) {
     const current=session
     field.disabled=true
     document.body.dataset.photoApplying=''
+    const catalog=current.index!=null
     let result
     try {
-      result=await host.preview(patch(current,remove),current.revision,true)
-    } catch {
+      result=remove && catalog ? await host.removeFurniture(current.index,current.revision) :
+        await host.apply(patch(current,remove),current.revision,true)
+    } catch(error) {
       if(session!==current)return
-      field.disabled=false
-      delete document.body.dataset.photoApplying
-      return changed({reason:'No se pudo aplicar. Cancela y vuelve a abrir el mueble.'})
+      message.textContent=error.message || 'No se pudo aplicar. Inténtalo de nuevo.'
+      message.setAttribute('data-issue','')
+      return
+    } finally {
+      if(session===current) {
+        field.disabled=false
+        delete document.body.dataset.photoApplying
+      }
     }
-    if(session!==current)return
+    if(session!==current || !result)return
     close(false)
-    if(current.index!=null)focus({place:result.state.placements[current.index]},result.state,false,current.index)
-    else if(!remove)show(host.scene.photoModel(current.photoIndex),result.state,current.photoIndex)
-    host.notify('Guarda los cambios de la propuesta para conservar este ajuste.',2600)
+    if(!remove) {
+      if(catalog)focus({place:result.state.placements[current.index]},result.state,false,current.index)
+      else show(host.scene.photoModel(current.photoIndex),result.state,current.photoIndex)
+    }
+    const feedback=remove?'Mueble retirado de la propuesta.':'Ajuste guardado en la propuesta.'
+    host.notify(host.autoSave()?feedback:'Guarda los cambios de la propuesta para conservar este ajuste.',2600)
   }
-  get('photoCancel').onclick=()=>close(true)
+  get('photoCancel').onclick=cancel
   panel.onsubmit=event=>{event.preventDefault();void apply()}
   get('photoRemove').onclick=()=>{more(false);void apply(true)}
   get('photoExport').onclick=async()=>{
@@ -305,7 +324,7 @@ export function mountEditor(host) {
     if(!current)return
     focus(current,state)
     shortcut.onclick=()=>open(null,photoIndex)
-    shortcut.hidden=!!(state.approved || state.prepared)
+    shortcut.hidden=!host.autoSave()
   }
   function dismiss(event) {
     const path=event.composedPath()

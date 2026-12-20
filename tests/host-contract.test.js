@@ -6,7 +6,7 @@ import { createVoiceSecret } from '../features/host/realtime.js'
 import { createHost } from '../public/host/mount.js'
 import { createActions } from '../public/host/actions.js'
 import { propose, optionsFor } from '../public/host/alternatives.js'
-import { tools, validCall, mergePatch, visitCommands } from '../public/host/commands.js'
+import { tools, validCall, mergePatch, visitCommands, spokenCommands } from '../public/host/commands.js'
 
 for (const keys of [[],['items'],['offers'],['items','offers']]) {
   test('descubrimiento y permisos v1 · '+(keys.join(' + ')||'sin módulos'),async t=>{
@@ -114,6 +114,40 @@ test('una revisión local distinta de la versión guardada protege el borrador y
   await assert.rejects(host.preview({},host.read().revision))
 })
 
+test('elegir respeta bloqueos y espera la simulación antes de confirmar la versión',async t=>{
+  const original=globalThis.fetch
+  globalThis.fetch=async()=>Response.json({items:false,offers:false})
+  t.after(()=>{globalThis.fetch=original})
+  let patch={choices:{bed:'cama',sofa:'prueba'},furnitureMoves:{'chair:1':{x:1,z:1,angle:90}}}
+  let state={id:'VISITA01',unit:{id:'EDIFICIO'},sale:true,version:1,quote:{feasible:true},
+    settings:{style:'natural',locks:['bed'],removedFurniture:['chair:0']}}
+  const steps=[]
+  const host=createHost({snapshot:()=>({patch,state}),notify:assert.fail,autoSave:()=>true,
+    async show(delta,check) {
+      check()
+      steps.push(['simular',state.version])
+      patch=delta
+      state={...state,settings:{...state.settings,...patch}}
+    },
+    async commit(delta,draft) {
+      steps.push(['guardar',draft.version])
+      assert.deepEqual(delta.choices,{bed:'cama'})
+      assert.deepEqual(delta.furnitureMoves,{'chair:1':{x:1,z:1,angle:90}})
+      assert.deepEqual(draft.settings.removedFurniture,['chair:0'])
+      state={...draft,version:draft.version+1}
+      patch={}
+    }})
+  await host.ready
+  const actions=createActions({...host,verify:async()=>{},reference:()=>{}})
+  await actions([{name:'previewDesign',args:{style:'clay'}}],()=>true)
+  assert.deepEqual(steps,[['simular',1],['guardar',1]])
+  assert.equal(host.read().version,2)
+  await actions([{name:'previewDesign',args:{style:'olive',totalUf:55}}],()=>true)
+  assert.deepEqual(steps,[['simular',1],['guardar',1],['simular',2]])
+  assert.equal(host.read().version,2)
+  host.destroy()
+})
+
 test('solo herramientas de simulación, con selección y argumentos acotados',()=>{
   for(const [name,args] of [['order',{}],['approve',{}],['previewDesign',{budget:1}],['setView',{view:'15'}],
     ['previewDesign',{budgetClp:1.2}],['previewDesign',{budgetClp:1e10}],['previewDesign',{budgetClp:'2MM'}],
@@ -139,6 +173,15 @@ test('solo herramientas de simulación, con selección y argumentos acotados',()
   assert.deepEqual(visitCommands('¿Y financiado?'),[{name:'simulateCredit',args:{}}])
   assert.deepEqual(visitCommands('Muéstrame la planta, no, llévame al dormitorio'),[{name:'setView',args:{view:'bedroom'}}])
   assert.equal(visitCommands('Estilo Japandi con presupuesto de 55 UF'),null)
+})
+
+test('una elección explícita de estilo usa la misma orden por dictado y texto',()=>{
+  const clay=[{name:'previewDesign',args:{style:'clay'}}]
+  assert.deepEqual(spokenCommands('Elige estilo arcilla'),clay)
+  assert.deepEqual(visitCommands('Elige el estilo Arcilla.'),clay)
+  assert.deepEqual(spokenCommands('Elige estilo nórdico'),[{name:'previewDesign',args:{style:'nordic'}}])
+  assert.equal(visitCommands('No elige estilo arcilla'),null)
+  assert.deepEqual(visitCommands('Agrega un escritorio'),[{name:'previewDesign',args:{work:true}}])
 })
 
 test('atajos del pitch y correcciones distinguen catálogo, cámara y propiedad',()=>{

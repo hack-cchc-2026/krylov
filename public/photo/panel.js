@@ -77,7 +77,7 @@ export function mountPhoto(host) {
     controller=new AbortController()
     turntable?.destroy()
     selection=turntable=listing=null
-    busy=false
+    busy=get('tools').inert=false
     get('again').textContent='Empezar de nuevo'
     shots.inert=false
     get('privacy').textContent=privacy
@@ -253,9 +253,9 @@ export function mountPhoto(host) {
     hideSource()
     get('again').textContent='Volver'
     shots.hidden=get('generate').hidden=get('kind').hidden=get('privacy').hidden=get('listing').hidden=true
-    pair.hidden=get('result').hidden=get('tools').hidden=get('download').hidden=get('undo').hidden=false
+    pair.hidden=get('result').hidden=get('tools').hidden=get('download').hidden=false
     get('view').hidden=!placed
-    get('adjust').hidden=!state.sale || !!state.approved || !!state.prepared
+    get('undo').hidden=get('adjust').hidden=!host.autoSave()
     get('original').hidden=!selection
     pair.toggleAttribute('data-single',!selection)
     turntable=preview(get('turntable'),unpackModel(model))
@@ -274,9 +274,10 @@ export function mountPhoto(host) {
     get('adjust').focus({preventScroll:true})
   }
   async function generate() {
-    if(!selection || busy || turntable)return
+    if(!selection || busy || turntable || !host.autoSave())return
     const {signal}=controller
-    const {state,revision}=host.read()
+    const before=host.read()
+    const {state,revision}=before
     const models=placedModels(state.settings,host.scene)
     if(models.length>=maxPhotoModels)return message('Ya hay '+maxPhotoModels+' muebles agregados. Quita uno para agregar otro.','issue')
     const measured=listing ? listingDimensions() : {ok:true,dimensions:null}
@@ -291,10 +292,13 @@ export function mountPhoto(host) {
       const {spec}=await request('/generate',{image,mode:selection.mode,target:type,...(dimensions && {dimensions})},signal)
       if(!live(signal))return
       const photoModel=packModel(spec,type,listing ? sourceOf(listing,dimensions) : undefined)
-      await host.preview(photoPatch([...models,photoModel]),revision,true)
-      if(!live(signal))return
+      const draft=await host.preview(photoPatch([...models,photoModel]),revision,true)
+      if(!live(signal))return host.discard(before,draft.revision)
       dialog.close()
-      editor.open(null,models.length)
+      if(!editor.open(null,models.length,before)) {
+        host.discard(before,draft.revision)
+        host.notify('No se pudo abrir el editor del mueble.')
+      }
     } catch(error) {
       if(live(signal))message(error.status===503?'La generación no está disponible en este momento.':
         error.status===429?'Espera un momento y vuelve a intentarlo.':
@@ -376,15 +380,22 @@ export function mountPhoto(host) {
     editor.open(null,photoIndex)
   }
   get('undo').onclick=async()=>{
+    if(!host.autoSave() || busy)return
     const {signal}=controller
     const {state,revision}=host.read()
     if(revision!==collectionRevision)return open()
     const models=placedModels(state.settings,host.scene)
+    busy=get('tools').inert=true
     try {
-      await host.preview(photoPatch(models.toSpliced(photoIndex,1)),revision,true)
-      if(live(signal))dialog.close()
-      host.notify('Mueble quitado del borrador. Guarda la propuesta para conservar el cambio.',2600)
-    } catch {if(live(signal))message('No se pudo quitar. Vuelve a abrir la propuesta.','issue')}
+      await host.apply(photoPatch(models.toSpliced(photoIndex,1)),revision,true)
+      if(!live(signal))return
+      dialog.close()
+      host.notify('Mueble retirado de la propuesta.',2600)
+    } catch(error) {
+      if(live(signal))message(error.message || 'No se pudo quitar. Inténtalo de nuevo.','issue')
+    } finally {
+      if(live(signal))busy=get('tools').inert=false
+    }
   }
   get('download').onclick=async()=>{
     const {signal}=controller

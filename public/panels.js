@@ -90,9 +90,7 @@ function marketLimits(s,data) {
     <brief-dates class="fields brief-dates" data-today="${s.today}">
       ${date('keys','Entrega de llaves',s.settings.keys<s.today?s.settings.keys:s.today)}
       ${date('deadline','Fecha objetivo',s.today)}
-    </brief-dates>
-    <label class="toggle work-toggle">${icon('desk')}<span>Escritorio y silla</span>
-      <input type="checkbox" role="switch" name="work" ${data.work?'checked':''}></label>`
+    </brief-dates>`
 }
 const providers={device:'IA local',ai:'OpenAI',local:'Reglas locales'}
 function estimatePanel(editor) {
@@ -208,8 +206,7 @@ export function settingsPanel(s, editor) {
     <div class="fields">
       <label>Entrega de llaves<input name="keys" type="date" required min="${s.settings.keys < s.today ? s.settings.keys : s.today}" value="${data.keys}"></label>
       <label>Fecha límite<input name="deadline" type="date" required min="${s.today}" value="${data.deadline}"></label>
-    </div>
-    <label class="toggle"><input type="checkbox" name="work" ${data.work ? 'checked' : ''}>Escritorio y silla para teletrabajo</label>`}
+    </div>`}
     ${data.locks.length ? '<p><b>Conservar</b> · ' + names(data.locks) + '</p>' : ''}
     ${changes.length ? '<details><summary>' + changes.length + ' modelos propuestos</summary><p>' + names(changes) + '</p></details>' : ''}
     ${s.market ? marketFacts : facts}

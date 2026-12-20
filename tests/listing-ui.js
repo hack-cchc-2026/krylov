@@ -56,6 +56,7 @@ const capture=async name=>{
   await page.screenshot({path:process.env.EVIDENCE+'/'+name+'.png'})
 }
 try {
+  if(process.platform==='darwin')process.env.CFFIXED_USER_HOME??=dataDir
   browser=await launchBrowser()
   page=await browser.newPage({locale:'es-CL',viewport:{width:1366,height:860},reducedMotion:'reduce'})
   page.setDefaultTimeout(15000)
@@ -67,9 +68,10 @@ try {
   await el('.plan-example').click()
   await el('#voice-start').waitFor()
   const initial=await state()
-  await el('[data-action=menu]').click()
-  assert.equal((await el('[data-action=photo]').innerText()).trim(),'Agregar un mueble')
-  await el('[data-action=photo]').click()
+  const add=el('header [data-action=photo]')
+  await add.waitFor()
+  assert.equal((await add.innerText()).trim(),'Agregar un mueble')
+  await add.click()
   await el('dialog.mesa[open]').waitFor()
   assert.equal(await el('#mesaTitle').innerText(),'Agrega un mueble')
   assert.equal(await el('#tabPhoto').getAttribute('aria-selected'),'true')
@@ -143,12 +145,22 @@ try {
   await capture('enlace-03-modelo')
 
   assert.ok(await el('#photoApply').isEnabled(),await el('#photoMessage').innerText())
+  assert.equal((await state()).version,initial.version)
+  // Al perder la conexión se conserva la colocación para volver a aplicarla.
+  const url=root+'/api/'+cover.tour
+  const disconnect=route=>route.request().method()==='POST' && route.request().postDataJSON().type==='configure'
+    ? route.abort('failed') : route.continue()
+  await page.route(url,disconnect)
+  await el('#photoApply').click()
+  await el('#photoMessage[data-issue]').waitFor()
+  assert.equal((await state()).version,initial.version)
+  assert.equal(Number(await el('#photoAngle').inputValue()),angle)
+  assert.ok(await el('#photoApply').isEnabled())
+  await page.unroute(url,disconnect)
   await el('#photoApply').click()
   await el('#photoEdit').waitFor({state:'hidden',timeout:4000})
-  await el('[data-action=unfold]').click()
-  await el('#request [type=submit]').click()
-  await el('#request').waitFor({state:'hidden'})
   const saved=await state()
+  assert.equal(saved.version,initial.version+1)
   assert.deepEqual(saved.settings.photoModel.source,{store:'IKEA Chile',url:product,dimensions:{width:140,depth:80,height:74}})
   const {width,depth,height,angle:savedAngle}=saved.settings.photoModel.transform
   assert.deepEqual({width,depth,height,angle:savedAngle},{width:140,depth:80,height:74,angle})
@@ -158,8 +170,7 @@ try {
   assert.doesNotMatch(JSON.stringify(saved.settings),/data:image|mock-key|listing\/image/)
 
   // La próxima carga y el detalle de la referencia guardada están disponibles a la vez.
-  await el('[data-action=menu]').click()
-  await el('[data-action=photo]').click()
+  await add.click()
   await el('#tabPhoto').waitFor()
   assert.ok(await el('#tabLink').isVisible())
   await el('#tabLink').click()
@@ -173,6 +184,7 @@ try {
 
   await page.reload()
   await el('#voice-start').waitFor()
+  assert.deepEqual((await state()).settings.photoModel,saved.settings.photoModel)
   await el('button.catalog-nav').click()
   const owned=el('aside.review.catalog-active [data-action=focusPhoto]')
   await owned.waitFor()
@@ -182,6 +194,7 @@ try {
   await el('#photoEdit').waitFor()
   assert.ok(await el('#photoResize').isHidden() || await el('#photoResize').isDisabled())
   await el('#photoCancel').click()
+  assert.equal((await state()).version,saved.version)
   assert.equal(vision.length,1)
 
   assert.deepEqual(errors,[])

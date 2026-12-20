@@ -1,4 +1,4 @@
-import { validCall } from './commands.js'
+import { hasWorkspace, missingWorkspace, validCall, workspacePatch } from './commands.js'
 import { planTurn } from './plan.js'
 import { catalogAction } from './catalog-actions.js'
 import { estimateText } from './estimate.js'
@@ -87,17 +87,34 @@ export function createActions(viewer) {
         }
         if (!Object.keys(args).length) return 'Prueba «Ver camas» o «Agrega escritorio».'
         if (Object.keys(delta).length) {
-          const next = await (cap?estimate:preview)(delta,revision)
+          // Cotizar un límite (incluso con escritorio) sigue siendo una simulación.
+          const decision=!cap && totalUf===undefined && totalClp===undefined &&
+            (delta.style || delta.work!==undefined) && host.autoSave?.() &&
+            calls.every(c=>['previewDesign','setView','setLighting','readQuote'].includes(c.name))
+          const simulate=cap?estimate:decision?host.choose:preview
+          const next=await simulate(workspacePatch(state.settings,delta),revision)
           assertCurrent(next.revision)
           const {settings,quote} = next.state
+          const missing=delta.work && !hasWorkspace(next.state)
+          if (missing || delta.work && decision && !quote.feasible) {
+            host.discard?.(before,next.revision)
+            return missing ? missingWorkspace :
+              'No guardé el puesto de trabajo. Revisa el espacio y el presupuesto de la propuesta.'
+          }
           if (Object.keys(delta).some(k=>settings[k]!==delta[k])) return 'Revisa el diseño en el visor.'
+          if (decision) {
+            const saved=await host.accept(next.revision)
+            assertCurrent(saved.revision)
+            if (delta.work && !hasWorkspace(saved.state)) return 'No se confirmó el escritorio con su silla. Revisa la propuesta.'
+          }
           if (!comparing && !calls.some(call=>call.name==='setView')) {
-            if (delta.work && next.state.placements.some(place=>place.kind==='desk')) setView('workspace')
+            if (delta.work) setView('workspace')
             else if (delta.work===false || cap) setView('home')
           }
           if (cap) messages.push(estimateText(next.state,next.lowest))
           else if (!quote.feasible) messages.push('El borrador tiene restricciones. Revisa el espacio y el tope de productos.')
-          else if (delta.work!==undefined) messages.push(delta.work?'Puesto de trabajo en el borrador.':'Retiré el puesto de trabajo.')
+          else if (delta.work!==undefined) messages.push(delta.work?
+            decision?'Puesto de trabajo guardado en la propuesta.':'Puesto de trabajo en el borrador.':'Retiré el puesto de trabajo.')
           else messages.push('Preferencias actualizadas.')
         }
         if (totalUf!==undefined) limit={unit:'UF',value:totalUf}

@@ -10,11 +10,12 @@ export function productsText({kind,qty,subtotal},difference) {
 
 // La tienda sigue decidiendo las alternativas, los mensajes y si se puede
 // aceptar. Aquí solo agrupamos sus controles para la presentación comercial.
-export function arrangeProduct(panel,base,kind,sku,draft) {
+export function arrangeProduct(panel,base,kind,sku,draft,originalSku=base.settings.choices[kind]) {
   const shop=panel.querySelector('.product-shop')
   if (!shop) return
   const state=sku && draft || base
-  const line=state.quote.lines.find(row=>row.kind===kind)
+  const code=sku && draft ? sku : originalSku
+  const line=state.quote.lines.find(row=>row.kind===kind && row.sku===code)
   if (!line) return
   const model=product(state,sku || line.sku)
   const status=shop.nextElementSibling
@@ -42,6 +43,11 @@ export function arrangeProduct(panel,base,kind,sku,draft) {
     available?'': 'Despacho y montaje por cotizar'].filter(Boolean).join(' · ')
   if (pending || accept?.disabled) conditions.className='danger'
   summary.append(amount,conditions)
+  if (base.sale && kind==='tv') {
+    const note=document.createElement('small')
+    note.textContent='El televisor se retira junto con el rack. Te pediremos confirmación.'
+    summary.append(note)
+  }
   if (qty===1) shop.querySelector('b')?.remove()
   if (status?.matches('p')) details.append(status)
   const other=panel.querySelector('h3')
