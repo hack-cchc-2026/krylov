@@ -189,10 +189,20 @@ export function marketCost(draft) {
     ${icon('undo')}${confirmed?'Precios del '+time.format(oldest):'Precios de referencia · Actualizar'}</button>
     </div>${btn('start',(draft.sale?'Guardar propuesta':q.feasible?'Crear propuesta':'Revisar propuesta')+icon('arrow'),'','primary')}`
 }
+// El carrito de invitado es temporal. Solo cuentan las tarifas guardadas por vendedor.
+export function orderFees(orders) {
+  const saved=orders.map(group=>group.costs).filter(Boolean)
+  return {
+    delivery:saved.reduce((sum,c)=>sum+c.delivery,0),
+    assembly:saved.reduce((sum,c)=>sum+c.assembly,0),
+    pending:orders.length-saved.length,
+    ready:orders.length>0 && saved.length===orders.length,
+  }
+}
 export function marketDock(s) {
   const {quote:q,settings:p,prepared}=s
-  const complete = prepared?.orders.every(g=>g.costs)
-  const total = complete ? prepared.orders.reduce((sum,g)=>sum+g.costs.delivery+g.costs.assembly,q.total) : q.total
+  const {ready:complete,delivery,assembly}=orderFees(prepared?.orders ?? q.schedule)
+  const total = complete ? q.total+delivery+assembly : q.total
   const extras=externalSummary(q)
   return `<section class="intro quote">
     <div class="unit-name"><strong>${esc(s.unit?.label || 'Olivo 604')}</strong><small>${q.units} productos · ${p.district}${s.unit?.geometry?' · Plano propio':s.unit?' · Planta referencial':''}</small></div>

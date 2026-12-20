@@ -1,5 +1,5 @@
 import { btn, day, esc, icon, money, product, ref } from './ui.js'
-import { externalSummary, priceState } from './shop.js'
+import { externalSummary, orderFees, priceState } from './shop.js'
 
 const stamp = new Intl.DateTimeFormat('es-CL', {
   timeZone: 'America/Santiago', dateStyle: 'short', timeStyle: 'short',
@@ -154,11 +154,7 @@ function summary(s,sidebar=false) {
     new Date(Math.min(...q.lines.map(({ sku }) => Date.parse(product(s, sku).checkedAt))))
   const count = orders(s).length
   const saved = orders(s).filter(g => g.reference).length
-  const fees = prepared ? orders(s).map(g => g.costs).filter(Boolean) : []
-  const pending = count - fees.length
-  const delivery = fees.reduce((sum,c) => sum + c.delivery, 0)
-  const assembly = fees.reduce((sum,c) => sum + c.assembly, 0)
-  const ready=fees.length && !pending
+  const {pending, delivery, assembly, ready} = orderFees(orders(s))
   const extras=externalSummary(q)
   const dated=Number.isFinite(verified.getTime())
   const refresh=prepared || !q.lines.length?'':btn('refresh','Actualizar','refresh','exact','Actualizar precios y disponibilidad')
@@ -177,7 +173,7 @@ function summary(s,sidebar=false) {
     <div class="order-date">${dated?`<small>${prepared ? 'Preparados' : 'Precios consultados'} · ${stamp.format(verified)}</small>`:''}${refresh}</div>`:
     `<small class="quote-scope">${itemCount(q.units)} · ${count===1?'1 vendedor':count+' vendedores'}${ready?'':' · Sin despacho ni armado'}</small>
     <small class="printed">${esc(settings.district)} · Fecha objetivo ${day(settings.deadline)} · Stock y entrega por verificar</small>`}
-    ${fees.length && pending ? `<small>Faltan los costos de ${pending === 1 ? '1 vendedor' : pending+' vendedores'}.</small>` : ''}
+    ${pending && pending<count ? `<small>Faltan los costos de ${pending === 1 ? '1 vendedor' : pending+' vendedores'}.</small>` : ''}
     ${!q.feasible ? `<p role="status" class="order-warning">${esc(q.reasons.join(' '))}</p>` : ''}
     ${s.notice?.startsWith('Cambió el precio') ? `<p role="status" class="order-warning">${esc(s.notice)}</p>` : ''}
     ${q.unverified ? pendingPrices(s) : ''}
@@ -197,10 +193,12 @@ function deliveryPanel(s) {
 
 export function ordersPanel(s) {
   const { prepared, configured, quote } = s
+  const canPrepare = configured && quote.lines.length && quote.feasible
   const actions = prepared
     ? (orders(s).some(group => group.reference) ? '' : btn('reopen', 'Volver a editar', 'edit')) +
       btn('print', 'Guardar PDF', 'save', 'primary')
-    : btn('prepare','<span>Preparar pedidos</span><small>Sin compra ni reserva</small>'+icon('arrow'),'', 'primary wide', '', !configured || !quote.lines.length || !quote.feasible)
+    : (canPrepare ? btn('print','PDF','save','quote-download','Guardar PDF de la cotización') : '') +
+      btn('prepare','<span>Preparar pedidos</span><small>Sin compra ni reserva</small>'+icon('arrow'),'', 'primary wide', '', !canPrepare)
   const heading=prepared?'Pedidos preparados':'Cotización'
   const unit=s.unit?.label || 'Olivo 604'
   return `<div class="row order-top">

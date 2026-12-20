@@ -42,7 +42,7 @@ function viewQuery(vista) {
 let shippingPreview, previewTimer, quoteView
 const delivery=vendor ? null : orderTools(app,()=>s,call,toast)
 if (!vendor) {
-  // El PDF siempre incluye los productos, aunque se esté viendo solo el resumen.
+  // La impresión manual también incluye los productos de los grupos cerrados.
   let folded=[]
   window.addEventListener('beforeprint',()=>{
     folded=[...app.querySelectorAll('.order-scroll .order-group:not([open])')]
@@ -299,6 +299,22 @@ function toast(text, ms = 4100) {
   notice.textContent = text
   notice.classList.add('on')
   messageTimer = setTimeout(() => notice.classList.remove('on'), ms)
+}
+
+async function saveQuote(button, state) {
+  button.disabled = true
+  button.setAttribute('aria-busy', 'true')
+  try {
+    const { downloadQuote } = await import('./quote/pdf.js')
+    await downloadQuote(state)
+    toast('Descarga de la cotización iniciada.')
+  } catch (error) {
+    console.error('No se pudo generar la cotización.', error)
+    toast('No se pudo generar el PDF. Vuelve a intentarlo.')
+  } finally {
+    button.disabled = false
+    button.removeAttribute('aria-busy')
+  }
 }
 function panelWidth() {
   return !isMobile() && panel && !folded() ? app.querySelector('aside')?.offsetWidth || 0 : 0
@@ -1282,6 +1298,8 @@ async function syncPrices(type,background=false) {
 async function act(type, values = {}, version = s.version) {
   if (waiting) return false
   waiting = true
+  const download = app.querySelector('[data-action=print]:enabled')
+  if (download) download.disabled = true
   try {
     receive(await call({ type, version, ...values }))
     return true
@@ -1290,6 +1308,7 @@ async function act(type, values = {}, version = s.version) {
     return false
   } finally {
     waiting = false
+    if (download) download.disabled = false
     visit?.refresh()
   }
 }
@@ -2564,6 +2583,7 @@ app.onclick = async (e) => {
       if (reviewed === s.version && s.quote.feasible) await act('approve', {}, reviewed)
       break
     case 'print':
+      if (s.market) return saveQuote(button, s)
       if (panel !== 'review') present('review')
       window.print()
       break

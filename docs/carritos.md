@@ -14,6 +14,12 @@ Las miniaturas de la cotización se generan con los materiales y las geometrías
 
 HABITA permite preparar la dirección y leer el resumen de la tienda. La identificación, la aceptación de condiciones, la reserva de stock, el pago y la elección de una fecha corresponden al comprador y a cada comercio. Los números de pedido y costos registrados manualmente se guardan con la propuesta compartida.
 
+## Descargar la cotización
+
+En **Pedidos**, pulsa **PDF** para descargar la selección antes de preparar los pedidos. Los precios pendientes de verificación se identifican como referencias. Después de preparar los pedidos, pulsa **Guardar PDF** en el panel o en el resumen del departamento. Puedes hacerlo con los carritos abiertos y los grupos de productos cerrados.
+
+El archivo usa los precios y cantidades de la propuesta que ves en HABITA. Cada producto enlaza a su ficha. Solo los costos guardados en **Agregar costos de la tienda** se incorporan al PDF. El total con servicios aparece cuando todos los vendedores tienen montos para despacho y armado, incluido $0. La dirección, los datos de los carritos y los números de compra quedan fuera.
+
 ## Despacho a tu dirección
 
 Una oferta web o un producto en el carro no garantizan que las unidades puedan llegar al domicilio. La fecha objetivo del cliente y la distancia hasta una tienda son datos distintos de una cotización.

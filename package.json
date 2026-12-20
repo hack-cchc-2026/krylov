@@ -44,6 +44,7 @@
     "chat": "node tests/chat.js",
     "panorama": "node tests/panorama.js",
     "pedidos": "node tests/orders.js",
+    "test:cotizacion": "node tests/quote-pdf-ui.js",
     "ofertas": "node market/check.js",
     "start": "node --env-file-if-exists=.env server.js",
     "visita": "node --env-file-if-exists=.env server.js --visita",
