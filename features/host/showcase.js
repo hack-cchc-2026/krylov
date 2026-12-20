@@ -58,13 +58,13 @@ async function seed(dataDir) {
   }
 
   // Los renders de portada corresponden al plano de referencia de Olivo.
-  const pilot = visit('Olivo', 42.6, 1, 318, 'Piloto')
+  const pilot = visit('Olivo', 42.6, 1, 318, 'Arriendo amoblado')
   const file = fileURLToPath(new URL('../../public/atelier/plano-ejemplo.png', import.meta.url))
   const source=await readFile(file)
   const {data,info} = await sharp(source).ensureAlpha().raw().toBuffer({resolveWithObject:true})
   const {width,depth,walls} = tracePlan({...info,data}, 65)
   // El PNG intacto mide 10 m de ancho en un marco de 1.000 px: la escala queda verificada.
-  const tour = visit('Arrayán', 65, 2, 180, 'Visita 604', {width,depth,walls,height:2.55,scale:'width'},
+  const tour = visit('Arrayán', 65, 2, 180, 'Vivienda familiar', {width,depth,walls,height:2.55,scale:'width'},
     {source:'unit', calibration:{pixels:1000, meters:10}})
   await saveExample(dataDir,portfolio,tour.unitId,source)
   // La muestra nueva parte sin puesto de trabajo. El comprador puede pedirlo
