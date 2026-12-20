@@ -1,4 +1,5 @@
 import { activePlaces } from '../engine/quote.js'
+import { validDate } from '../engine/calendar.js'
 import { inspectSpace, limits } from '../engine/space.js'
 import { nearby, districts } from './locality.js'
 import { layout, capacities } from './layout.js'
@@ -9,6 +10,12 @@ const localDay = new Intl.DateTimeFormat('en-CA',{ timeZone:'America/Santiago' }
 const pesos = new Intl.NumberFormat('es-CL')
 // La cantidad de un plano propio sólo se conoce después de distribuirlo.
 const blocked = (item,qty) => item.availability === 'sold' || item.maxUnits < qty
+
+export function expiredListing({checkedAt,validUntil},date) {
+  const stamp=Date.parse(checkedAt)
+  return !Number.isFinite(stamp) || localDay.format(stamp)<date ||
+    (validUntil!=null && (!validDate(validUntil) || validUntil<date))
+}
 
 // Preferencias de diseño sobre modelos reales. Para cada paleta se agrupan
 // los acabados principales, los sustitutos y la familia de respaldo.
@@ -62,14 +69,15 @@ export function assess(listings, settings, date, excluded = [], quantities) {
       quantities[kind]=(quantities[kind]??0)+1
   }
   return listings.map(item => {
-    const expired = item.validUntil && item.validUntil < date || date > localDay.format(new Date(item.checkedAt))
+    const expired = expiredListing(item,date)
     const local = nearby(item,settings.district)
     const styleRank = match(item,settings.style)
     const matches = styleRank <= (combinations[settings.style] ? 2 : 0)
     const styles = [...new Set([...item.styles,...Object.keys(combinations).filter(key=>match(item,key)<3)])]
     const status = excluded.includes(item.sku) ? 'excluded' : blocked(item,quantities ? quantities[item.kind] ?? 1 : ['night','chair'].includes(item.kind)?2:1) ? 'sold' :
       expired || item.availability !== 'listed' ? 'unknown' : 'listed'
-    return { ...item, styles, local, matches, styleRank, status }
+    const error=status==='unknown' && !item.error && expired ? 'Precio vencido' : item.error
+    return { ...item, styles, local, matches, styleRank, status, ...(error?{error}:{}) }
   })
 }
 
@@ -169,6 +177,8 @@ export function evaluate(settings, catalog, geometry, onlyQuote=false, fixedLayo
       if (status === 'sold') reasons.push(item.name + ' sin disponibilidad web suficiente.')
       if (status === 'excluded') reasons.push(item.name + ' se excluyó para ' + settings.district + '.')
       const line = { sku, kind, qty, subtotal, status }
+      if(status==='unknown')line.error=item.error || 'Ficha sin verificar'
+      if(status==='sold')line.error=item.maxUnits<qty?'Stock insuficiente para '+qty+(qty===1?' unidad':' unidades'):'Agotado en línea'
       lines.push(line)
       total += subtotal
       let group = schedule.find(g=>g.supplier===supplier && g.seller===seller)

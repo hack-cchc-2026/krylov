@@ -1,7 +1,7 @@
 // Solo se leen fichas públicas del catálogo curado. La red nunca recibe la
 // dirección del cliente, el presupuesto, el texto de la solicitud ni la sesión.
 import { directStore,stores,listing } from './shops.js'
-import { today } from '../engine/calendar.js'
+import { today, validDate } from '../engine/calendar.js'
 
 const sources = {
   'IKEA Chile': ['www.ikea.com', '/cl/es/p/'],
@@ -20,8 +20,14 @@ export function validSource(item) {
 
 const many = value => Array.isArray(value) ? value : [value]
 const same = (a,b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase()
+// Solo se muestran razones definidas aquí. Una excepción de red o de JSON
+// puede incluir datos ajenos al comprador.
+class ListingError extends Error {}
+function rejectListing(message) {
+  throw new ListingError(message)
+}
 function check(test, message = 'Ficha sin verificar') {
-  if (!test) throw new Error(message)
+  if (!test) rejectListing(message)
 }
 function productData(html, sku) {
   const products = []
@@ -72,36 +78,50 @@ export function parseListing(item, html, date = today()) {
     const offer = offers.find(o => Number(o.price) === amount)
     check(offer, 'La ficha presenta precios distintos')
     available = offer.availability
-    maxUnits = variant.qtyLimits?.value
+    const limit = variant.qtyLimits?.value
+    if (limit != null) {
+      maxUnits = typeof limit === 'string' && /^\d+$/.test(limit) ? Number(limit) : limit
+      check(Number.isSafeInteger(maxUnits) && maxUnits >= 0, 'Disponibilidad sin confirmar')
+    }
     if (price.validity) validUntil = price.validity.split('/').reverse().join('-')
   } else {
     const offer = offers[0]
-    check(offers.every(o=>Number(o.price)===Number(offer.price) && o.availability===offer.availability))
+    check(offers.every(o=>Number(o.price)===Number(offer.price)), 'La ficha presenta precios distintos')
+    check(offers.every(o=>o.availability===offer.availability), 'Disponibilidad sin confirmar')
     const seller = item.supplier === 'IKEA Chile' ? 'IKEA' : item.supplier
-    check(offer.seller && same(offer.seller.name,seller), 'Revisar vendedor')
+    check(offers.every(o=>same(o.seller?.name,seller)) &&
+      (!item.seller || same(item.seller,item.supplier) || same(item.seller,seller)), 'Revisar vendedor')
     amount = Number(offer.price)
     available = offer.availability
     validUntil = offer.priceValidUntil
   }
   if (/\/(OutOfStock|Discontinued|SoldOut)$/.test(available)) return { availability:'sold' }
-  check(/\/InStock$/.test(available), 'Disponibilidad sin confirmar')
+  const inStore = /^(?:https?:\/\/schema\.org\/)?InStoreOnly$/.test(available)
+  check(inStore || /\/InStock$/.test(available), 'Disponibilidad sin confirmar')
   check(Number.isSafeInteger(amount) && amount > 0 && amount < 100000000, 'Precio no verificable')
-  check(!validUntil || (/^\d{4}-\d\d-\d\d$/.test(validUntil) && validUntil >= date), 'Precio vencido')
+  check(!validUntil || (validDate(validUntil) && validUntil >= date), 'Precio vencido')
+  if (inStore) return { price:amount, availability:'unknown', validUntil, maxUnits, error:'Solo en tienda física' }
   return { price:amount, availability:'listed', validUntil, maxUnits }
 }
 
 export function createReader(request = fetch) {
   const pending = new Map()
+  async function fetchPublic(url, options) {
+    let response
+    try { response = await request(url, options) }
+    catch { rejectListing('Sin conexión con la tienda') }
+    check(response.ok, 'Sin conexión con la tienda')
+    return response
+  }
   async function read(item) {
     check(validSource(item))
     if(directStore(item.supplier) && (item.expanded || !['Mademsa','Electrolux'].includes(item.supplier))){
-      const offer=await listing(item,request)
+      const offer=await listing(item,fetchPublic,undefined,rejectListing)
       check(offer)
       return offer.sold?{availability:'sold'}:{...offer,availability:'listed',validUntil:undefined}
     }
-    const response = await request(item.url, { redirect:'error', signal:AbortSignal.timeout(11000),
+    const response = await fetchPublic(item.url, { redirect:'error', signal:AbortSignal.timeout(11000),
       headers: { Accept:'text/html', 'Accept-Language':'es-CL,es', 'Cache-Control':'no-cache' } })
-    check(response.ok, 'La tienda no respondió')
     let bytes = 0
     const chunks = []
     for await (const chunk of response.body) {
@@ -117,15 +137,16 @@ export function createReader(request = fetch) {
     async function worker() {
       while (queue.length) {
         const item = queue.shift()
-        if (!pending.has(item.url)) {
-          pending.set(item.url, read(item).finally(() => pending.delete(item.url)))
+        // Solo compartir la lectura si se verifican la misma variante y vendedor.
+        const key = JSON.stringify([item.url,item.sku,item.supplier,item.seller,item.reference])
+        if (!pending.has(key)) {
+          pending.set(key, read(item).finally(() => pending.delete(key)))
         }
         try {
-          const changes = await pending.get(item.url)
-          results.set(item.sku,{...changes,checkedAt:new Date().toISOString(), error:null})
+          const changes = await pending.get(key)
+          results.set(item.sku,{error:null,...changes,checkedAt:new Date().toISOString()})
         } catch (error) {
-          const reason = ['Revisar vendedor','Precio vencido','La ficha presenta precios distintos','No hay precio general'].includes(error.message)
-            ? error.message : 'No se pudo verificar la ficha'
+          const reason = error instanceof ListingError ? error.message : 'No se pudo verificar la ficha'
           // Si ya estaba agotado, una falla de red no lo vuelve a habilitar.
           results.set(item.sku,{ availability:item.availability==='sold' ? 'sold':'unknown', error:reason })
         }

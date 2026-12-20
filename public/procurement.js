@@ -28,8 +28,8 @@ function link(url, label, title) {
 
 function orderLine(s, sku, sidebar) {
   const item = product(s, sku)
-  const { qty, subtotal, status } = lineFor(s, sku)
-  const warning = {sold:'Sin disponibilidad',unknown:'Por verificar',excluded:'Excluido'}[status]
+  const { qty, subtotal, status, error } = lineFor(s, sku)
+  const warning = error || {sold:'Sin disponibilidad',unknown:'Por verificar',excluded:'Excluido'}[status]
   const action = status === 'excluded' ? 'restore' : 'exclude'
   const label = status === 'excluded' ? 'Restaurar' : 'Excluir'
   return `<li class="order-item">
@@ -38,7 +38,7 @@ function orderLine(s, sku, sidebar) {
       ${link(item.url, esc(item.name), 'Ver ' + item.name + ', SKU ' + sku + ', en ' + item.supplier + ' en otra pestaña')}
       <small>${esc(item.finish)}</small>
       <small><span class="line-sku">SKU ${esc(sku)} · </span>${qty} × ${money(item.price)}</small>
-      ${warning ? `<small class="order-warning">${warning}</small>` : ''}
+      ${warning ? `<small class="order-warning">${esc(warning)}</small>` : ''}
     </div>
     <div class="order-cost"><b>${money(subtotal)}</b>
       ${s.prepared ? '' : sidebar ? btn(action+':'+sku, label, '', 'omit-item', label+' '+esc(item.name)+' para '+esc(s.settings.district))
@@ -131,6 +131,20 @@ function breakdown(s, sidebar) {
   }).join('')
 }
 
+// Una misma caída de red o un catálogo antiguo pueden afectar a muchas
+// fichas. Agrupar las causas y dejar el detalle junto a cada producto.
+function pendingPrices(s) {
+  const pending=s.quote.lines.filter(l=>l.status==='unknown')
+  const groups=Object.groupBy(pending,l=>l.error || 'Ficha sin verificar')
+  return Object.entries(groups).map(([reason,lines])=>{
+    const physical=reason==='Solo en tienda física'
+    const label=lines.length===1?product(s,lines[0].sku).name:lines.length+' productos'
+    const action=physical?'Cambia o excluye el producto para continuar.':
+      reason==='Sin conexión con la tienda'?'Pulsa Actualizar para reintentar.':'Actualiza los precios o revisa las alternativas.'
+    return `<p role="status" class="order-warning">${esc(label)} · ${esc(reason)}. ${action}</p>`
+  }).join('')
+}
+
 function summary(s,sidebar=false) {
   const { quote: q, prepared, settings } = s
   const verified = prepared ? new Date(prepared.at) :
@@ -163,7 +177,7 @@ function summary(s,sidebar=false) {
     ${fees.length && pending ? `<small>Faltan los costos de ${pending === 1 ? '1 vendedor' : pending+' vendedores'}.</small>` : ''}
     ${!q.feasible ? `<p role="status" class="order-warning">${esc(q.reasons.join(' '))}</p>` : ''}
     ${s.notice?.startsWith('Cambió el precio') ? `<p role="status" class="order-warning">${esc(s.notice)}</p>` : ''}
-    ${q.unverified ? `<p role="status" class="order-warning">${q.unverified === 1 ? 'Hay 1 ficha por verificar.' : q.unverified + ' fichas por verificar.'}</p>` : ''}
+    ${q.unverified ? pendingPrices(s) : ''}
     ${!prepared && s.excluded.length ? `<details class="omitted"><summary>Excluidos en ${esc(settings.district)} · ${s.excluded.length}</summary>
       ${s.excluded.map(code => btn('restore:'+code, 'Volver a incluir '+esc(product(s,code).name), 'undo')).join('')}</details>` : ''}
     ${prepared ? `<p>${saved ? saved + ' de ' + count + ' pedidos con número registrado.' : 'Registra el número de cada pedido después de comprar.'}</p>` : ''}

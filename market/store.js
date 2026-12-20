@@ -5,10 +5,10 @@ import { today, nextFriday, validDate } from '../engine/calendar.js'
 import { archivedOrder } from './archived-order.js'
 import { mirrorNorth, mirrorPlan } from '../public/plan-trace.js'
 import { roomProgram } from '../public/room-program.js'
-import {products} from './shops.js'
+import {products,validUnits} from './shops.js'
 import {discoveryRecord} from './discovery.js'
 import { listings, planListings } from './catalog.js'
-import { assess, selection, evaluate, distribution, compactKinds } from './quote.js'
+import { assess, selection, evaluate, distribution, compactKinds, expiredListing } from './quote.js'
 import { districts } from './locality.js'
 import { createReader } from './feeds.js'
 import { validPhotoModel, validPhotoPlacement } from '../features/photo/validation.js'
@@ -238,8 +238,24 @@ function start(id,day,items,district='Ñuñoa') {
   return { id,today:day,version:1,items,settings,history:[],prepared:null,configured:false }
 }
 
-// Verificar el vendedor y los precios antes de preparar el pedido. Un cambio
-// debe volver a la persona que decide, incluso si baja el total.
+// El lector comprueba al vendedor en origen. Un resultado parcial no puede
+// heredar el precio, la fecha o el stock del catálogo como confirmación.
+function verifiedUpdate(item,update,day) {
+  const pending=error=>({availability:'unknown',error,maxUnits:undefined})
+  if(!update)return pending('No se pudo verificar la ficha')
+  if(update.seller!=null && update.seller!==item.seller ||
+    update.supplier!=null && update.supplier!==item.supplier)return pending('Revisar vendedor')
+  if(update.sku!=null && update.sku!==item.sku)return pending('Código sin verificar')
+  const {price,availability,checkedAt,validUntil,maxUnits,error}=update
+  if(availability==='sold')return {availability,error:error ?? null,...(checkedAt?{checkedAt}:{})}
+  const physical=availability==='unknown' && error==='Solo en tienda física'
+  if(!physical && (availability!=='listed' || error))return pending(error || 'Ficha sin verificar')
+  if(!Number.isSafeInteger(price) || price<=0 || price>=1e8)return pending('Precio no verificable')
+  if(expiredListing(update,day))return pending('Precio vencido')
+  if(maxUnits!==undefined && (!Number.isSafeInteger(maxUnits) || maxUnits<0))return pending('Disponibilidad sin confirmar')
+  return {availability,price,checkedAt,validUntil,maxUnits,error:error ?? null}
+}
+
 export function createMarketStore(dir, reader=createReader(), clock=today, getProperty=()=>null, sales=null) {
   const getUnit=id=>getProperty(sales?.unitId(id) ?? id)
   const view=state=>snapshot(state,getUnit(state.id)?.geometry)
@@ -426,14 +442,15 @@ export function createMarketStore(dir, reader=createReader(), clock=today, getPr
       const before=view(state)
       const preparing=type==='prepare'
       if (preparing) {
-        check(state.configured && before.quote.feasible,'Revisa las piezas y el presupuesto.',409)
+        check(state.configured && before.quote.feasible && before.quote.lines.length,'Revisa las piezas y el presupuesto.',409)
         check(state.settings.deadline>=state.today,'Actualiza la fecha objetivo.')
       }
       const selected=new Set(before.quote.lines.map(l=>l.sku))
       const items=state.items.filter(i=>!preparing || selected.has(i.sku))
       // Nunca se usa una URL enviada por el comprador.
-      const updates=await reader(items.map(i=>({...(bySku.get(i.sku) || discoveryRecord(i.sku)), availability:i.availability})))
+      const readings=await reader(items.map(i=>({...(bySku.get(i.sku) || discoveryRecord(i.sku)), availability:i.availability})))
       check(read(id).version===version,conflict,409)
+      const updates=new Map(items.map(i=>[i.sku,verifiedUpdate(i,readings.get(i.sku),state.today)]))
       latest=latest.map(i=>{
         const update=updates.get(i.sku)
         return update?.checkedAt && update.checkedAt>=i.checkedAt ? {...i,...update} : i
@@ -442,7 +459,7 @@ export function createMarketStore(dir, reader=createReader(), clock=today, getPr
       state.items=state.items.map(i=>{
         const update=updates.get(i.sku)
         if (!update) return i
-        if (selected.has(i.sku) && update.price && i.price!==update.price)
+        if (selected.has(i.sku) && update.availability==='listed' && i.price!==update.price)
           changed.push(i.name+' ($'+i.price.toLocaleString('es-CL')+' → $'+update.price.toLocaleString('es-CL')+')')
         return {...i,...update}
       })
@@ -450,12 +467,18 @@ export function createMarketStore(dir, reader=createReader(), clock=today, getPr
         state.settings.choices=selection(assess(state.items,state.settings,state.today),state.settings)
       }
       const after=view(state)
-      const unavailable=after.quote.lines.some(l=>l.status==='sold')
-      if (unavailable) state.notice='Hay productos sin disponibilidad. Revisa las alternativas.'
-      else if (after.quote.unverified) state.notice='Hay precios sin verificar. Reintenta la consulta.'
-      else if (changed.length) state.notice='Cambió el precio de ' + changed.join(', ') + '. Revisa el subtotal.'
+      const notices=[]
+      if(changed.length)notices.push('Cambió el precio de ' + changed.join(', ') + '. Revisa el subtotal.')
+      const pending=after.quote.lines.filter(l=>l.status==='unknown')
+      if(!changed.length) {
+        if(after.quote.lines.some(l=>l.status==='sold'))notices.push('Hay productos sin disponibilidad. Revisa las alternativas.')
+        if(pending.some(l=>l.error==='Solo en tienda física'))notices.push('Solo en tienda física. Cambia o excluye el producto.')
+        if(pending.some(l=>l.error!=='Solo en tienda física'))notices.push('Hay precios sin verificar. Revisa las fichas y vuelve a actualizar.')
+      }
+      if(notices.length)state.notice=notices.join(' ')
       else if (preparing) {
-        check(after.quote.feasible && [...selected].every(sku=>updates.get(sku)?.availability==='listed'),
+        check(after.quote.feasible && after.quote.lines.length===selected.size && after.quote.lines.every(({sku,qty,status})=>
+          status==='listed' && updates.get(sku)?.availability==='listed' && validUnits(bySku.get(sku) ?? discoveryRecord(sku),qty)),
           'No se pudieron verificar todas las líneas.',409)
         if(getUnit(id)?.geometry)state.frozenDesign={placements:after.basePlacements??after.placements,
           kitchen:after.kitchen,missing:after.missing,omitted:after.omitted}

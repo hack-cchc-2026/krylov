@@ -191,3 +191,77 @@ test('el agente usa los mismos productos y distingue fecha objetivo de entrega c
   assert.equal((await get('Retiro en Viña del Mar')).patch.district,'Viña del Mar')
   assert.equal(store.get(code).version,1)
 })
+
+test('la mesa solo presencial no oculta la rebaja de TV y se puede sustituir antes de preparar',async()=>{
+  const {act,create,store}=setup(item=>{
+    if(item.sku==='306.378.34')return {price:99990,availability:'unknown',error:'Solo en tienda física'}
+    if(item.sku==='132106787')return {price:184990}
+    return {}
+  })
+  const start=await create()
+  const revised=await act('prepare')
+  assert.equal(revised.prepared,null)
+  assert.equal(revised.quote.total,start.quote.total-5000)
+  assert.deepEqual(revised.settings,start.settings)
+  const html=ordersPanel(revised)
+  assert.match(html,/Cambió el precio.*189\.990.*184\.990.*Revisa el subtotal/)
+  assert.equal(html.match(/Solo en tienda física/g).length,2)
+  assert.match(html,/Mesa PINNTORP · Solo en tienda física/)
+  assert.ok(html.includes('data-action="pick:dining"'))
+  assert.equal((await act('prepare')).prepared,null)
+  const choice=revised.alternatives.dining.find(a=>a.feasible)
+  const other=await create({choices:{dining:choice.sku}})
+  assert.equal(other.quote.total,choice.total)
+  const ready=await act('prepare')
+  assert.ok(ready.prepared)
+  assert.equal(ready.quote.total,other.quote.total)
+  assert.ok(!ready.prepared.orders.some(g=>g.skus.includes('306.378.34')))
+  assert.deepEqual(store.get(code).prepared,ready.prepared)
+})
+
+test('una lectura incompleta, antigua o de otro vendedor nunca confirma el precio de referencia',async()=>{
+  for(const [change,reason] of [
+    [{price:undefined},'Precio no verificable'],
+    [{price:0},'Precio no verificable'],
+    [{price:100,checkedAt:undefined},'Precio vencido'],
+    [{price:100,checkedAt:'2026-12-14T23:30:00Z'},'Precio vencido'],
+    [{price:100,validUntil:'2026-12-14'},'Precio vencido'],
+    [{price:100,seller:'Distinto'},'Revisar vendedor'],
+    [{price:100,sku:'otra-variante'},'Código sin verificar'],
+    [{price:100,maxUnits:'n/d'},'Disponibilidad sin confirmar'],
+    [{availability:'unknown',error:'Sin conexión con la tienda'},'Sin conexión con la tienda'],
+  ]) {
+    let fail=true
+    const {create,act}=setup(item=>item.kind==='sofa' && fail ? change : {})
+    const initial=await create()
+    const checked=await act('prepare')
+    assert.equal(checked.prepared,null)
+    assert.equal(checked.quote.total,initial.quote.total)
+    assert.equal(checked.quote.unverified,1)
+    assert.equal(checked.quote.lines.find(l=>l.kind==='sofa').error,reason)
+    assert.ok(ordersPanel(checked).includes(reason))
+    assert.ok(ordersPanel(checked).includes('data-action="refresh"'))
+    fail=false
+    const ready=await act('prepare')
+    assert.ok(ready.prepared)
+    assert.equal(ready.quote.unverified,0)
+    assert.equal(ready.catalog.find(p=>p.sku===initial.settings.choices.sofa).seller,
+      initial.catalog.find(p=>p.sku===initial.settings.choices.sofa).seller)
+  }
+})
+
+test('un aumento por sobre el presupuesto exige revisión y mantiene los productos elegidos',async()=>{
+  const {create,act}=setup(item=>item.kind==='tv'?{price:item.price+1000}:{})
+  const base=await create()
+  await create({budget:base.quote.total})
+  const changed=await act('prepare')
+  assert.match(changed.notice,/Revisa el subtotal/)
+  assert.equal(changed.prepared,null)
+  assert.equal(changed.quote.feasible,false)
+  assert.deepEqual(changed.settings.choices,base.settings.choices)
+  await assert.rejects(act('prepare'),/presupuesto/)
+  await create({budget:changed.quote.total})
+  const ready=await act('prepare')
+  assert.ok(ready.prepared)
+  assert.equal(ready.quote.total,base.quote.total+1000)
+})

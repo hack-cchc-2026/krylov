@@ -47,24 +47,27 @@ export async function readPublic(request,origin,path,body,signal) {
 
 // Se coteja el enlace publicado para agregar el SKU, no se sigue ese enlace.
 // El precio del catálogo es unitario en CLP. El carro entrega centésimos.
-export async function listing(product,request,signal) {
+// Los carritos siguen recibiendo null ante una ficha dudosa. El lector de
+// precios puede guardar la causa sin transmitir datos de la respuesta.
+export async function listing(product,request,signal,reject=()=>null) {
   const {origin,channel,seller:sellerName,id}=stores[product.supplier]
   const url=new URL(product.url)
   if(url.origin!==origin || url.username || url.password || !/^\/[a-z0-9-]+\/p$/.test(url.pathname) ||
-    url.search || url.hash || product.seller && product.seller!==product.supplier && product.seller!==sellerName)return null
+    url.search || url.hash)return null
+  if(product.seller && product.seller!==product.supplier && product.seller!==sellerName)return reject('Revisar vendedor')
   const items=await readPublic(request,origin,'/api/catalog_system/pub/products/search'+url.pathname,undefined,signal)
   const [record]=items
   if(items.length!==1 || '/'+record.linkText+'/p'!==url.pathname)return null
   const matches=record.items.filter(i=>i.itemId===product.sku)
   if(matches.length!==1 || !matches[0].referenceId?.some(r=>r.Key==='RefId' && r.Value===product.reference))return null
   const sellers=matches[0].sellers.filter(s=>s.sellerName===sellerName && s.sellerId===id)
-  if(sellers.length!==1)return null
+  if(sellers.length!==1)return reject('Revisar vendedor')
   const seller=sellers[0]
   const offer=seller.commertialOffer
   if(offer.AvailableQuantity===0)return {sold:true}
-  if(!Number.isSafeInteger(offer.AvailableQuantity) || offer.AvailableQuantity<1 ||
-    !Number.isSafeInteger(offer.Price) || offer.Price<=0 || offer.Price>=1e8)return null
-  if(offer.PriceValidUntil && !(Date.parse(offer.PriceValidUntil)>Date.now()))return null
+  if(!Number.isSafeInteger(offer.AvailableQuantity) || offer.AvailableQuantity<1)return reject('Disponibilidad sin confirmar')
+  if(!Number.isSafeInteger(offer.Price) || offer.Price<=0 || offer.Price>=1e8)return reject('Precio no verificable')
+  if(offer.PriceValidUntil && !(Date.parse(offer.PriceValidUntil)>Date.now()))return reject('Precio vencido')
   const add=new URL(seller.addToCartLink)
   const values={sku:product.sku,qty:'1',seller:id,sc:channel,price:String(offer.Price*100),cv:'_'}
   if(add.origin!==origin || add.pathname!=='/checkout/cart/add' || add.username || add.password || add.hash ||
