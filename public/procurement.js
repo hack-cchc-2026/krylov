@@ -32,7 +32,7 @@ function orderLine(s, sku, sidebar) {
   const warning = error || {sold:'Sin disponibilidad',unknown:'Por verificar',excluded:'Excluido'}[status]
   const action = status === 'excluded' ? 'restore' : 'exclude'
   const label = status === 'excluded' ? 'Restaurar' : 'Excluir'
-  return `<li class="order-item">
+  return `<li class="order-item" data-sku="${esc(sku)}">
     ${sidebar?icon(item.kind === 'tv' ? 'console' : item.kind):thumbnail(sku)}
     <div>
       ${link(item.url, esc(item.name), 'Ver ' + item.name + ', SKU ' + sku + ', en ' + item.supplier + ' en otra pestaña')}

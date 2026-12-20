@@ -10,6 +10,7 @@ import {baskets} from '../checkout/index.js'
 import {readRosenCart} from '../checkout/stores.js'
 import {separateKitchen} from './separate-kitchen.js'
 import {marketDetail} from '../public/shop.js'
+import {ordersPanel} from '../public/procurement.js'
 
 const id='prueba'
 const beds=s=>s.placements.filter(p=>p.kind==='bed')
@@ -112,14 +113,36 @@ test('la retirada de un modelo respeta las camas de otro SKU y congela solo posi
   assert.deepEqual(restored.settings.removedFurniture,[chair.id])
 })
 
-test('la ficha muestra las unidades del SKU seleccionado aunque otra cama aparezca primero',t=>{
-  const {start}=session(t)
-  const [first,second]=start.quote.lines.filter(l=>l.kind==='bed')
-  const state={...start,quote:{...start.quote,lines:[{...second,qty:2},first]}}
-  assert.match(marketDetail(state,'bed'),/1 unidad</)
-  const html=marketDetail(state,'bed','',false,null,true,second.sku)
+test('quitar las dos sillas de un modelo conserva otra silla y las retiradas anteriores',async t=>{
+  const {dir,start,store,act}=session(t)
+  await act(start,'configure',{seats:4})
+  // Simular dos referencias por posición sobre el comedor real. El visor
+  // actual solo permite elegir un modelo de silla para todo el conjunto.
+  const file=join(dir,'cl-'+Buffer.from(id).toString('hex')+'.json')
+  const fixture=JSON.parse(readFileSync(file))
+  const chairs=fixture.design.placements.filter(p=>p.kind==='chair')
+  assert.equal(chairs.length,4)
+  const other='306.054.23'
+  chairs[0].sku=chairs[1].sku=other
+  writeFileSync(file,JSON.stringify(fixture))
+  const state=await act(store.get(id),'configure',{removedFurniture:[chairs[0].id]})
+  const sku=state.settings.choices.chair
+  const selected=state.quote.lines.find(l=>l.sku===sku)
+  assert.equal(selected.qty,2)
+  assert.match(marketDetail(state,'chair','',false,null,true,other),/1 unidad</)
+  const html=marketDetail(state,'chair')
   assert.match(html,/2 unidades/)
-  assert.ok(html.includes('data-action="exclude:'+second.sku+'"'))
+  assert.ok(html.includes('data-action="exclude:'+sku+'"'))
+  assert.ok(ordersPanel(state).includes('data-sku="'+other+'"'))
+  const group=state.placements.filter(p=>(p.sku ?? state.settings.choices[p.kind])===sku)
+  const removedFurniture=[...state.settings.removedFurniture,...group.map(p=>p.id)]
+  const saved=await act(state,'configure',{removedFurniture})
+  assert.deepEqual(saved.placements.filter(p=>p.kind==='chair'),[chairs[1]])
+  assert.equal(saved.quote.total,state.quote.total-selected.subtotal)
+  assert.equal(saved.quote.lines.find(l=>l.sku===other).qty,1)
+  assert.ok(!saved.quote.lines.some(l=>l.sku===sku))
+  assert.deepEqual(store.get(id).settings.removedFurniture,removedFurniture)
+  assert.deepEqual((await act(saved,'undo')).placements,state.placements)
 })
 
 test('tallas por recinto y puestos rechazan códigos, recintos o cantidades ajenas y respetan bloqueos',async t=>{
