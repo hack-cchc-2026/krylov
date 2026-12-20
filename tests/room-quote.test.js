@@ -81,7 +81,11 @@ test('una cama en stock impide preparar dos unidades de la misma referencia',asy
   const blocked=await act(s,'prepare')
   assert.equal(blocked.prepared,null)
   assert.equal(blocked.quote.lines.find(l=>l.kind==='bed').status,'sold')
+  assert.match(marketDetail(blocked,'bed'),/Stock insuficiente para 2 unidades/)
   assert.match(blocked.notice,/disponibilidad/)
+  const one=await act(blocked,'configure',{removedFurniture:[beds(s)[1].id]})
+  assert.match(marketDetail(one,'bed'),/Disponible en línea/)
+  assert.ok((await act(one,'prepare')).prepared)
 })
 
 test('la retirada de un modelo respeta las camas de otro SKU y congela solo posiciones activas',async t=>{

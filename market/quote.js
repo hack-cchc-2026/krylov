@@ -248,8 +248,11 @@ export function evaluate(settings, catalog, geometry, onlyQuote=false, fixedLayo
     }
     visit(0,0,0,0)
   }
-  // Las posiciones manuales se comprueban en la propuesta completa. No
-  // cambian las líneas, las unidades, las alternativas ni el precio.
+  // En planos propios el stock necesario solo se conoce tras agrupar por
+  // SKU. La ficha del modelo elegido debe mostrar el mismo límite que Pedidos.
+  const shortages=new Map(current.lines.filter(l=>l.status==='sold').map(l=>[l.sku,l.error]))
+  if(shortages.size)catalog=catalog.map(item=>shortages.has(item.sku)?
+    {...item,status:'sold',error:shortages.get(item.sku)}:item)
   return {market:true, districts, settings, catalog, ...moved, ...(kitchen?{kitchen}:{}), ...(omitted?.length?{omitted}:{}),
     limits:geometry?capacities:limits, missing, quote:current, alternatives, savings}
 }

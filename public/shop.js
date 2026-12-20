@@ -236,7 +236,8 @@ export function marketDetail(s,kind,option,after,rates,fromQuote=false,sku=s.set
       <small>${p.status==='listed'?esc(p.local.text):p.status==='excluded'?'Excluido':p.status==='sold'?'Agotado en línea':'Precio por verificar'}</small></span>
       <b>${money(p.price)}</b></button>`
   }).join('')
-  const text = {sold:'Sin disponibilidad web',excluded:'Fuera de tu propuesta en '+esc(s.settings.district),unknown:esc(item.error || 'Por verificar'),listed:'Disponible en línea'}[item.status]
+  const text = {sold:esc(item.error || 'Sin disponibilidad web'),excluded:'Fuera de tu propuesta en '+esc(s.settings.district),unknown:esc(item.error || 'Por verificar'),listed:'Disponible en línea'}[item.status]
+  const checked=Date.parse(item.checkedAt)
   const original = product(s,sku)
   const rate=rates?.get(item.sku)
   const status = item.status==='listed'?'':'danger'
@@ -253,7 +254,7 @@ export function marketDetail(s,kind,option,after,rates,fromQuote=false,sku=s.set
       <small>${[item.width,item.depth,item.height].map(n=>n.toLocaleString('es-CL')).join(' × ')} cm</small>
       ${sourceLine(item)}</div>
     </div>
-    <p class="${status}">${s.prepared?'Precio al preparar':text} · ${time.format(Date.parse(item.checkedAt))}</p>
+    <p class="${status}">${s.prepared?'Precio al preparar':text}${Number.isFinite(checked)?' · '+time.format(checked):''}</p>
     <small>SKU ${esc(item.sku)} · 3D referencial</small>
     ${rate && rate.subtotal===item.price*qty ? deliveredPrice(rate,after && rates.get(sku)) :
       `${link(item.local.source,[item.local.text,item.local.address].filter(Boolean).join(' · '))}
