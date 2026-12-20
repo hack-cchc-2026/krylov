@@ -1,6 +1,7 @@
 import { roomNames } from '../room-program.js'
 import { spaces,inSpace,kitchenReserves } from '../room-space.js'
 import { roomShot } from '../plan-tour.js'
+import { bathrooms,bathroomReserves } from '../bath-fixtures.js'
 export { frameObject } from './framing.js'
 
 export { zoomLevels } from '../plan-tour.js'
@@ -24,17 +25,23 @@ function destinations(state) {
 
   const bedrooms=rooms.filter(r=>r.type==='bedroom')
   const main=rooms[primary]
+  const baths=rooms.filter(r=>r.type==='bathroom')
   bedrooms.sort((a,b)=>Number(b===main)-Number(a===main) || (a.id ?? '').localeCompare(b.id ?? ''))
   rooms.forEach((room,index)=>{
     const number=bedrooms.indexOf(room)+1
     if (number===1) return
     const named=plan.program?.labels?.some(r=>r.id===room.id) || plan.program?.bathrooms!=null
     if(named && ['kitchen','living','dining','studio'].includes(room.type))return
-    const label=named ? roomNames[room.type] : 'Recinto '+(index+1)
+    // Un baño se reconoce por su tipo aunque el programa no lo nombre. El
+    // identificador sigue la posición del recinto para conservar los destinos.
+    const label=room.type==='bathroom' ? roomNames.bathroom+(baths.length>1 ? ' '+(baths.indexOf(room)+1) : '') :
+      named ? roomNames[room.type] : 'Recinto '+(index+1)
     const view=number>1
       ? {id:'bedroom'+number,label:'Dormitorio '+number}
       : {id:'room'+(index+1),label}
-    const subject=placements.find(p=>p.kind==='bed' && inRoom(room,p.x,p.z))
+    // En un baño equipado, la toma mira al lavamanos desde la puerta.
+    const subject=placements.find(p=>p.kind==='bed' && inRoom(room,p.x,p.z)) ||
+      (room.type==='bathroom' ? bathrooms(plan).find(b=>b.room.id===room.id)?.fixtures.find(f=>f.kind==='basin') : undefined)
     result.push({...view,room,subject,desk:room===workspace && !subject ? desk : undefined})
   })
   return result
@@ -75,6 +82,8 @@ function clearances(state) {
     }}
   })
   list.push(...kitchenReserves(state.kitchen))
+  // Los artefactos sanitarios son fijos: ocupan espacio aunque no se coticen.
+  if(state.unit?.geometry)list.push(...bathroomReserves(state.unit.geometry))
   return list
 }
 

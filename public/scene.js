@@ -6,6 +6,7 @@ import { editView } from './photo/edit-view.js'
 import { legacyFurnitureKey } from './photo/furniture.js'
 import { buildLayout, createWorld, layoutReady } from './scene-layout.js'
 import { builtInKitchen } from './plan-architecture.js'
+import { bathroomReserves } from './bath-fixtures.js'
 import { spaces,inSpace,kitchenReserves } from './room-space.js'
 import { planDecor } from './plan-decor.js'
 import { buildBatches } from './batches.js'
@@ -317,7 +318,7 @@ export function createScene(stage, onSelect, plan=null, studio=null, onWalk=()=>
         accents=planDecor(T,plan,base,reserves(base),state.kitchen)
         home.add(kitchen,accents)
       }
-      clearances.push(...kitchenReserves(state.kitchen))
+      clearances.push(...kitchenReserves(state.kitchen),...bathroomReserves(plan))
       if(accents.userData.reserve)clearances.push(accents.userData.reserve)
     }
     photo.display(state,clearances,accents?.userData.reserve)
