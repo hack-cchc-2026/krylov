@@ -570,7 +570,12 @@ export function buildArchitecture(T,plan,{preview=false}={}) {
   for(const edge of shape.spans)if(edge.b-edge.a>.54)dress(edge,true)
   const bath=bathroomFittings(T,plan,shape,height)
   group.add(bath.group)
-  function update(camera,interior=false) {
+  // Cada tramo se acerca a su altura objetivo como en Olivo: parte desde la
+  // altura actual, también al invertir el sentido, y se detiene al llegar.
+  // «delta» son milisegundos; con 1000 (Reducir movimiento) llega de una vez.
+  // «opening» levanta los muros al bajar hacia el interior. Devuelve si
+  // algún tramo sigue cambiando, para pedir el cuadro siguiente.
+  function update(camera,interior=false,delta=1000,opening=0) {
     const {x,z}=camera.position
     ceiling.visible=Boolean(interior)
     if(horizon){
@@ -578,11 +583,19 @@ export function buildArchitecture(T,plan,{preview=false}={}) {
       horizon.position.set(x,2.67,z)
     }
     shadow.visible=!interior
-    for(const {body,edge,opening} of layers){
-      const {out}=edge
-      const rise=wallRise(T,edge,camera,interior,height)
+    const approach=1-Math.exp(-Math.max(0,delta)*.015)
+    let changing=false
+    for(const layer of layers){
+      const {body,edge,opening:gap}=layer
+      const goal=T.MathUtils.lerp(wallRise(T,edge,camera,interior,height),1,T.MathUtils.clamp(opening,0,1))
+      // Al recorrer el interior los muros quedan enteros, igual que en Olivo.
+      if(interior || layer.rise===undefined)layer.rise=goal
+      else layer.rise+=(goal-layer.rise)*approach
+      if(Math.abs(goal-layer.rise)<.0015)layer.rise=goal
+      else changing=true
+      const rise=layer.rise
       // Los marcos se pliegan hasta el umbral antes de salir del recorrido.
-      const scale=opening ? T.MathUtils.smoothstep(rise,out ? .063 : .43,1) : rise
+      const scale=gap ? T.MathUtils.smoothstep(rise,edge.out ? .063 : .43,1) : rise
       body.scale.y=Math.max(.001,scale)
       body.visible=scale>.007
     }
@@ -593,6 +606,14 @@ export function buildArchitecture(T,plan,{preview=false}={}) {
       object.scale.y=scale
       object.visible=!layer || layer.body.visible
     }
+    return changing
+  }
+  // Altura actual de un tramo para los elementos que cuelgan de él. Se
+  // compara por posición porque la decoración calcula su propia planta.
+  update.level=edge=>{
+    const layer=layers.find(({edge:e,opening:gap})=>!gap && e.alongZ===edge.alongZ &&
+      Math.abs(e.d-edge.d)<.02 && Math.min(e.b,edge.b)-Math.max(e.a,edge.a)>.01)
+    return layer?.rise
   }
   function dispose(){
     group.traverse(m=>m.geometry?.dispose())
@@ -806,15 +827,24 @@ export function builtInKitchen(T,placements,counter,height=2.55) {
   upper.finish()
   // Reducir solo los altos y el revestimiento cuando el cielo es bajo.
   const scale=Math.min(1,(height-.95)/(2.431-.906))
-  root.userData.cut=(camera,inside)=>{
+  // Los muebles altos acompañan a los muros con el mismo ritmo y devuelven
+  // si todavía se mueven.
+  let level
+  root.userData.cut=(camera,inside,delta=1000,opening=0)=>{
     const {x,y,z}=camera.position
     const facing=(x-root.position.x)*Math.sin(angle)+(z-root.position.z)*Math.cos(angle)
-    const rise=inside?1:1-T.MathUtils.smoothstep(y,2.7,4.85)*(1-T.MathUtils.smoothstep(facing,-1.72,.34))
+    const goal=inside?1:T.MathUtils.lerp(1-T.MathUtils.smoothstep(y,2.7,4.85)*(1-T.MathUtils.smoothstep(facing,-1.72,.34)),1,opening)
+    if(inside || level===undefined)level=goal
+    else level+=(goal-level)*(1-Math.exp(-Math.max(0,delta)*.015))
+    const changing=Math.abs(goal-level)>=.0015
+    if(!changing)level=goal
+    const rise=level
     top.scale.y=Math.max(.001,rise)*scale
     top.position.y=.906*(1-top.scale.y)
     strip.position.y=.906+.654*scale
     top.visible=rise>.015
     strip.intensity=21*rise
+    return changing
   }
   return root
 }
