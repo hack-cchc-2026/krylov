@@ -143,8 +143,11 @@ try {
   await page.locator('.plan-ready').waitFor()
   await shot('revision')
   await click('save')
-  await page.locator('.opening .catalogue').waitFor()
+  await page.waitForURL(u=>u.pathname==='/ventas.html')
   const [unit]=await items()
+  // La vista previa de la unidad sigue disponible desde Mis proyectos.
+  await page.goto(root+'/?s='+unit.id+'&vista=planta&vacio=1&desde=lista')
+  await page.locator('.opening .catalogue').waitFor()
   assert.equal(unit.geometry.width,10)
   assert.equal(unit.geometry.rooms.length,4)
   const state=()=>page.request.get(root+'/api/'+unit.id).then(r=>r.json())
@@ -220,6 +223,9 @@ try {
     await click('plan')
     await page.getByRole('button',{name:'Cerrar',exact:true}).click()
     await fill('area','52')
+    // Una superficie nueva no reescala sola un plano medido. Se vuelve a estimar por superficie.
+    await view('calibrate')
+    await view('area')
     await view('rooms')
     await page.locator('[data-room="1"]').click()
     await zone('primary')
@@ -244,7 +250,7 @@ try {
     await shot('pisos')
     await next()
     await click('save')
-    await page.locator('.group').first().waitFor()
+    await page.waitForURL(u=>u.pathname==='/ventas.html')
     const batch=(await items()).filter(u=>u.project==='Mirador')
     assert.equal(batch.length,4)
     assert.ok(batch.every(u=>u.geometry.walls.length===15))
@@ -293,7 +299,7 @@ try {
     await view('mirror:x')
     await next()
     await click('save')
-    await page.locator('.group').first().waitFor()
+    await page.waitForURL(u=>u.pathname==='/ventas.html')
     const replicated=await unitsOf('Los Abedules')
     assert.equal(replicated.length,2)
     const [{id,geometry:{program}}]=replicated
@@ -305,11 +311,19 @@ try {
     assert.equal(await page.locator('.room-pin').count(),2)
     await shot('cocina-separada-reflejada')
 
-    // 1. El ejemplo sin cota queda pendiente; con una cota medida en el dibujo, verificado.
+    // 1. El ejemplo intacto llega verificado con su cota de 10 m sobre 1.000 px.
+    // El mismo archivo subido como plano propio no hereda la medición: queda
+    // estimado hasta medir una cota en el dibujo.
     await openExample('Torre Plano','201')
     await view('map')
+    assert.equal(await seal(),'plano verificado')
+    assert.match(await page.locator('.plan-outline').innerText(),/Escala por cota[\s\S]*10,00 × 6,50 m[\s\S]*10,00 m = 1\.000 px/i)
+    await click('remove-plan')
+    await page.locator('input[name=drawing]').setInputFiles(example)
+    await waitModel()
+    await view('map')
     assert.equal(await seal(),'plano pendiente')
-    assert.match(await page.locator('.plan-reasons').innerText(),/calibrar/)
+    assert.match(await page.locator('.plan-reasons').innerText(),/calibrar[\s\S]*Muros → Cota/)
     await view('measure')
     const box=await page.locator('.plan-frame svg').boundingBox()
     const top=box.y+(box.height-box.width*6.5/10)/2
@@ -330,7 +344,7 @@ try {
     assert.equal(await page.locator('.plan-mirror-preview').count(),0)
     await next()
     await click('save')
-    await page.locator('.opening .catalogue').waitFor()
+    await page.waitForURL(u=>u.pathname==='/ventas.html')
     const [typical]=await unitsOf('Torre Plano')
     assert.deepEqual(typical.plan,{status:'verified',source:'unit',mirror:'none',calibration:{pixels:1000,meters:10}})
 
@@ -392,7 +406,7 @@ try {
     // Un reemplazo inválido conserva la página seleccionada y el PDF íntegro.
     await next()
     await click('save')
-    await page.waitForURL(url=>url.pathname==='/' && url.searchParams.has('s'))
+    await page.waitForURL(url=>url.pathname==='/ventas.html')
     const [pdfUnit]=await unitsOf('Torre PDF')
     const pdfRoute=root+'/api/units/'+pdfUnit.id+'/plan'
     const source=await page.request.get(pdfRoute+'/original')

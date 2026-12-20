@@ -46,6 +46,9 @@ const proposalsPath=u=>'/ventas.html?proyecto='+u.id
 const proposalsLink=(u,cls='')=>salesEnabled?`<a class="${cls}" href="${proposalsPath(u)}" aria-label="Propuestas de ${esc(u.project)}">${icon('layers')}Propuestas</a>`:''
 const link=(u,label='Abrir en 3D')=>`<a href="${href(u,'ficha')}" class="open">${label}${icon('open')}</a>`
 const note='Las unidades sin trazado usan Olivo 604 como referencia.'
+// El PNG del ejemplo mide 10,00 m de ancho en un marco trazado de 1.000 × 650 px.
+// La cota solo se aplica si el trazado conserva ese marco completo.
+const sampleFrame={width:1000,height:650},sampleCalibration={pixels:1000,meters:10}
 const disclosure='El proyecto guarda el original, los muros y tus marcas. Vanos, cocina y vista exterior son orientativos.'
 const errorBox='<p class="error" role="alert" hidden></p>'
 
@@ -913,6 +916,7 @@ async function editor(main,all,role,current,extend) {
     const pixels=await raster(blob)
     if(!isSample)revertSample()
     active.drawing.read(pixels,isSample?65:data.area)
+    if(isSample)active.drawing.applyCalibration(sampleCalibration,sampleFrame)
     active.thumbnail=image
     active.file=original
   }
