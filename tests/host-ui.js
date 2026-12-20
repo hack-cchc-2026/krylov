@@ -8,6 +8,7 @@ import { step } from './host/steps.js'
 import { installVoice, say, startVoice } from './host/voice.js'
 import { journey } from './host-integrated.js'
 import { demo } from './host/demo.js'
+import { historicalProgram } from './offers/fixtures.js'
 
 // Se compara una región del WebGL libre de botones, etiquetas y dobles.
 async function pixels(page) {
@@ -77,7 +78,7 @@ async function stage(page,ctx) {
   await page.evaluate(()=>voiceProbe.begin())
   assert.deepEqual(await page.evaluate(()=>[voiceProbe.commands.filter(c=>c.type==='response.create').length,
     voiceProbe.opened,voiceProbe.closed,voiceProbe.stopped]),[2,2,2,2])
-  assert.equal(await page.locator('[name=work]').isChecked(),true)
+  assert.equal(await page.locator('[name=work]').count(),0)
   assert.equal(await page.locator('#voice-room').inputValue(),'workspace')
   assert.match(await stage.getAttribute('aria-description'),/Escritorio/i)
   await evidence(page,'604-trabajo')
@@ -108,7 +109,7 @@ async function stage(page,ctx) {
   assert.ok(camera>5 && night>5,'No cambió el contenido 3D · '+JSON.stringify({camera,night}))
   assert.match(await say(page,'approve',{}),/Solo puedo simular/)
   assert.match(await say(page,'previewDesign',{work:false,role:'staff'}),/Solo puedo simular/)
-  assert.equal(await page.locator('[name=work]').isChecked(),true)
+  assert.match(await stage.getAttribute('aria-description'),/Escritorio/i)
   assert.deepEqual(await state(page,ctx),before)
   return {firstVisibleMs:visible,camera,night}
 }
@@ -203,7 +204,7 @@ async function budgetVisit(page,ctx) {
   const answer=await say(page,'previewDesign',{budgetDeltaClp:-30_000})
   assert.match(answer,/Productos estimados.*1\.970\.000.*verificar/)
   assert.equal(await page.locator('#budget').inputValue(),'$1.970.000')
-  assert.ok(await page.locator('[name=work]').isChecked())
+  assert.match(await page.locator('#stage canvas').getAttribute('aria-description'),/Escritorio/i)
   assert.match(await say(page,'previewDesign',{budgetDeltaClp:-2_000_000}),/Revisa el tope/)
   assert.equal(await page.locator('#budget').inputValue(),'$1.970.000')
   await say(page,'previewDesign',{totalClp:2_250_000})
@@ -211,7 +212,7 @@ async function budgetVisit(page,ctx) {
   assert.equal(await page.locator('#budget').inputValue(),'$1.970.000')
   const camera=page.locator('#voice-room')
   const ids=await camera.locator('option').evaluateAll(options=>options.map(o=>o.value))
-  assert.ok(ids.includes('workspace') && ids.includes('bedroom2'))
+  assert.ok(ids.includes('workspace') && ids.includes('room2'))
   const tools=await page.evaluate(()=>voiceProbe.commands.at(-1).response.tools)
   assert.deepEqual(tools.find(t=>t.name==='setView').parameters.properties.view.enum,[...ids,'current'])
   assert.doesNotMatch(JSON.stringify(tools),/https?:|@|Arrayán|margen|customItems|1.970.000|1970000/i)
@@ -334,7 +335,7 @@ async function interrupt(page,ctx) {
   await page.evaluate(metadata=>voiceProbe.finish(metadata,'previewDesign',{work:false}),late)
   await frames(page)
   assert.equal(await page.evaluate(()=>voiceProbe.spoken.length),count)
-  assert.equal(await page.locator('[name=work]').isChecked(),true)
+  assert.match(await page.locator('#stage canvas').getAttribute('aria-description'),/Escritorio/i)
   await menu(page)
   const playback=page.locator('#voice-playback')
   assert.equal(await playback.inputValue(),'')
@@ -500,7 +501,11 @@ async function sequence(page,ctx) {
 }
 
 async function manual(page,ctx) {
+  const before=await state(page,ctx)
   await say(page,'previewDesign',{work:true})
+  const saved=await state(page,ctx)
+  assert.equal(saved.version,before.version+1)
+  assert.equal(saved.settings.work,true)
   const panel=page.locator('[data-test-items]')
   const mounted=await panel.elementHandle()
   const {itemId}=await step('stageWide',ctx)
@@ -552,7 +557,7 @@ async function manual(page,ctx) {
   })
   assert.equal(await panel.count(),0)
   assert.equal(await page.evaluate(()=>voiceProbe.stopped),finished+1)
-  assert.equal((await state(page,ctx)).configured,false)
+  assert.deepEqual(await state(page,ctx),saved)
 }
 
 async function textOnly(page,ctx) {
@@ -573,7 +578,7 @@ async function textOnly(page,ctx) {
   await field.fill('Trabajo en casa, agrega escritorio y respeta 55 UF con servicios')
   await field.press('Enter')
   await page.locator('.reply').filter({hasText:'55,5 UF'}).waitFor()
-  assert.equal(await page.locator('[name=work]').isChecked(),true)
+  assert.match(await page.locator('#stage canvas').getAttribute('aria-description'),/Escritorio/i)
   assert.equal(await page.locator('#budget').inputValue(),'$3.000.000')
   assert.equal((await state(page,ctx)).configured,false)
   await field.fill('Usa mi silla')
@@ -681,19 +686,22 @@ for (const {keys,typed,expired,history} of [
       await page.goto(env.baseUrl)
       await page.locator('.lead .start-plan').waitFor()
       await page.locator('a[data-units]').click()
-      await page.locator('nav a[href="/ventas.html"]').click()
+      await page.locator('.empty').waitFor()
+      await page.goto(env.baseUrl+'/ventas.html')
       assert.equal(page.url(),env.baseUrl+'/ventas.html')
       await page.locator('main a[href="/unidades.html?nuevo=proyecto"]').first().waitFor()
       assert.equal(await page.locator('a[href="/unidades.html?nuevo=departamento"]').isVisible(),false)
       assert.equal(await page.locator('.site-header a[href*="vista=3d"]').count(),0)
     }
     if (typed) {
-      await conversation(page,{page,...env,...await env.open604(page)})
+      await conversation(page,{page,...env,...await env.open604(page,{program:historicalProgram})})
       result={textTurns:6}
     } else if (keys.length===2) result=await journey({...env,page})
     else {
       if (!keys.includes('offers')) await installVoice(page)
-      const ctx={...env,page,...await env.open604(page,{expired})}
+      // El caso de 15 piezas usa el segundo dormitorio como oficina y tiene lavadora.
+      const program=expired || keys.includes('offers') ? historicalProgram : undefined
+      const ctx={...env,page,...await env.open604(page,{expired,program})}
       if (history) {
         await savedTrial(page,ctx)
         result={history:true}

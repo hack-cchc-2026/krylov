@@ -103,7 +103,7 @@ try {
   assert.equal(patch.style,'japandi')
   await form.locator('.reply').filter({hasText:'SII'}).waitFor()
   assert.equal(await form.locator('[name=budget]').inputValue(),money(pesos))
-  assert.equal(await form.locator('[name=work]').isChecked(),true)
+  assert.match(await page.locator('#stage canvas').getAttribute('aria-description'),/Escritorio/i)
   results.chat=message
   await page.waitForTimeout(1550)
   await shot('chat-uf')

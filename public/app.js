@@ -4,7 +4,7 @@ import { presentation } from './host/presentation.js'
 import { includesServices, mergePatch } from './host/commands.js'
 import { frameObject, frameRoom, roomViews, roomAt, zoomLevels } from './host/rooms.js'
 import { categories, optionsFor, propose } from './host/alternatives.js'
-import { legacyFurnitureKey } from './photo/furniture.js'
+import { furnitureKey, legacyFurnitureKey } from './photo/furniture.js'
 import { photoModels } from './photo/collection.js'
 import { arrangeProduct } from './host/product-detail.js'
 import { estimateCatalog, estimateText } from './host/estimate.js'
@@ -194,7 +194,6 @@ function syncViewLink() {
   if (!started && sample!=='natural') query.set('estilo',sample)
   if (!started && (!s.unit || pilot)) {
     if (fixed?.choices?.sofa) query.set('sofa','alternativo')
-    if (fixed?.work) query.set('escritorio','1')
   }
   const search='?'+query
   if (location.search!==search) history.replaceState(null,'',search)
@@ -351,20 +350,122 @@ function moveFurniture(index) {
   }
   return visit.moveFurniture(index)
 }
+// El índice de la escena solo vale en esta versión. La clave de la plaza
+// es la que puede viajar en la propuesta, incluso si cambia el orden.
+function instances(state,sku) {
+  const {placements,settings}=state
+  return placements.flatMap((place,index)=>{
+    if (place.itemId || (place.sku ?? settings.choices[place.kind])!==sku) return []
+    const key=furnitureKey(placements,index)
+    const slot=place.slot ?? legacyFurnitureKey(placements,index)
+    if (settings.removedFurniture?.includes(key) ||
+        settings.customItems?.some(item=>item.slot===slot || item.slot===key)) return []
+    return [{index,key,slot,kind:place.kind,number:Number(legacyFurnitureKey(placements,index).split(':')[1])+1}]
+  })
+}
+function chooseRemoval(model,group,selected,changed) {
+  const dialog=document.createElement('dialog')
+  dialog.id='remove-furniture'
+  dialog.setAttribute('aria-labelledby','remove-title')
+  const label=group[0].kind==='chair'?'silla':categories[group[0].kind][0]
+  const female=['cama','silla','mesa','alfombra','lavadora'].includes(label.split(' ')[0])
+  const one='Quitar '+(female?'esta ':'este ')+label
+  const all='Quitar '+(female?'todas':'todos')+' ('+group.length+')'
+  dialog.innerHTML=`<form method="dialog">
+    <h2 id="remove-title">${esc(model.name)}</h2>
+    <p>${changed?'La propuesta cambió. Revisa tu selección. ':''}${group.length===1?'Queda un ejemplar.':group.length+' ejemplares en esta propuesta.'}</p>
+    <label>Ejemplar<select name="instance">
+      <option value="" disabled>Elige el ejemplar</option>
+      ${group.map(({key,number})=>`<option value="${esc(key)}">${esc(label)} ${number}</option>`).join('')}
+    </select></label>
+    <button value="one" class="primary">${esc(one)}</button>
+    ${group.length>1?`<button value="all">${all}</button>`:''}
+    <button value="cancel">Cancelar</button>
+  </form>`
+  const field=dialog.querySelector('select')
+  field.value=selected?.key ?? ''
+  field.onchange=()=>{dialog.querySelector('[value=one]').disabled=!field.value}
+  field.onchange()
+  document.body.append(dialog)
+  dialog.showModal()
+  return new Promise(resolve=>{
+    dialog.onclose=()=>{
+      dialog.remove()
+      resolve({action:dialog.returnValue,key:field.value})
+    }
+  })
+}
+async function removeFurniture(index,sku) {
+  if (!autoSave() || waiting) return false
+  let state=cameraState()
+  const place=state.placements[index]
+  if (index!=null && !place) throw new Error('Vuelve a seleccionar la pieza.')
+  if (place) sku=place.sku ?? state.settings.choices[place.kind]
+  let changed=false
+  while (autoSave()) {
+    const group=instances(state,sku)
+    const model=product(state,sku)
+    if (!model || !group.length) throw new Error('La pieza ya no está disponible en esta propuesta.')
+    if (state.settings.locks.includes(model.kind)) throw new Error('Primero libera la pieza que pediste conservar.')
+    const selected=changed?null:group.find(item=>index!=null ? item.index===index :
+      item.slot===selectedSlot || item.key===selectedSlot)
+    if (!changed && !selected && (index!=null || selectedSlot))
+      throw new Error('Vuelve a seleccionar el ejemplar en Mover muebles.')
+    let keys=[group[0].key]
+    if (group.length>1 || changed) {
+      const {action,key}=await chooseRemoval(model,group,selected,changed)
+      if (!['all','one','changed'].includes(action)) return false
+      if (action!=='changed') {
+        const latest=await currentSession()
+        if (latest.id!==id || !latest.sale || latest.unit?.id!==s.unit.id) throw new Error('Cambió la propuesta.')
+        if (latest.version>s.version) receive(latest)
+      }
+      if (state.version!==s.version || action==='changed') {
+        state=s
+        changed=true
+        continue
+      }
+      if (action==='one' && !group.some(item=>item.key===key)) return false
+      keys=action==='all'?group.map(item=>item.key):[key]
+    }
+    const removedFurniture=[...new Set([...(state.settings.removedFurniture ?? []),...keys])]
+    const patch=panel==='edit'?editor.patch:initialPatch()
+    await saveDecision({...patch,removedFurniture})
+    return true
+  }
+  return false
+}
+function bedRemovalActions() {
+  if (!autoSave() || editor.chat || !editor.preview || editor.preview.settings.locks.includes('bed')) return
+  const {placements}=editor.preview
+  for (const field of app.querySelectorAll('[data-bed-id]')) {
+    const room=field.dataset.bedId.split(':')[0]
+    placements.forEach(place=>{
+      if (place.kind!=='bed' || !place.sku || !place.id?.startsWith(room+':')) return
+      const label='Quitar cama '+(Number(place.id.split(':').at(-1))+1)
+      field.closest('.bed-row').insertAdjacentHTML('beforeend',
+        `<button type="button" data-action="removeBed" data-key="${esc(place.id)}" title="${label}" aria-label="${label}">${icon('minus')}</button>`)
+    })
+  }
+}
 function movementAction() {
   if(!canArrange())return
   const {placements}=cameraState()
   const detail=panel==='detail'
   const selected=detail ? kind : editor.options?.kind
   if(!selected)return
-  const slot=selected==='tv'?'console:0':selectedSlot?.startsWith(selected+':') ? selectedSlot : selected+':0'
-  const index=placements.findIndex((_,i)=>legacyFurnitureKey(placements,i)===slot)
+  const type=selected==='tv'?'console':selected
+  const single=placements.filter(place=>place.kind===type).length===1
+  const index=placements.findIndex((place,i)=>place.kind===type &&
+    (single || (place.slot ?? legacyFurnitureKey(placements,i))===selectedSlot))
   if(index<0)return
   const label=selected==='tv'?'Mover con el rack':'Mover y girar'
   const target=app.querySelector(detail?'.product-amount':'.chat-options')
   target?.insertAdjacentHTML(detail?'afterend':'beforebegin',
     `<button type="button" class="move-furniture" data-action="moveFurniture" data-index="${index}">${icon('orbit')}${label}</button>`)
 }
+const photoAction=()=>autoSave() ?
+  '<button type="button" data-action="photo" aria-haspopup="dialog" title="Agregar un mueble" hidden>'+icon('photo')+'Agregar un mueble</button>':''
 function unitMenu() {
   const exit=s.market && viewerExit(s,origin)
   const doc = paired ? parent.document : document
@@ -387,7 +488,7 @@ function unitMenu() {
     ${btn('copy','','link','round',s.sale?'Copiar enlace de la propuesta':'Copiar enlace de la unidad')}
   </div>
   <div class="menu-links">
-    ${s.sale?'<button type="button" data-action="photo" aria-haspopup="dialog" hidden>'+icon('photo')+'Agregar un mueble</button>':''}
+    ${photoAction()}
     ${arrangementMenu()}
     ${s.sale?'<button type="button" data-action="offers" aria-haspopup="dialog" aria-controls="offer-dialog" hidden>'+icon('layers')+'Cotización</button>':''}
     ${visibleReturn() ? '' : returnLink(exit)}
@@ -489,6 +590,7 @@ function render() {
   const label = esc(s.unit?.label || 'Olivo 604')
   const exploring = exploringUnit()
   const actions = [
+    !playing && wipe===null ? photoAction() : '',
     s.market && ((cover && lens!=='photo') || exploring || visit && ['detail','edit'].includes(panel)) ? daylightButton : '',
     (s.market ? exploring : started && !playing && wipe === null)
       ? btn('wipe', 'Antes y después', 'compare', 'compare-trigger', 'Antes y después') : '',
@@ -526,6 +628,7 @@ function render() {
   delivery.render(panel==='review' && s.market)
   if (visit && panel==='detail') arrangeProduct(app.querySelector('aside'),s,kind,after && option,detailDraft)
   if(visit && (panel==='detail' || panel==='edit'))movementAction()
+  if (panel==='edit') bedRemovalActions()
   // Preparar solo los modelos que se ofrecen en la ficha o la conversación.
   const alternatives=panel==='edit' && editor.chat ? optionsFor(editor.preview,editor.options).map(item=>item.sku)
     : panel==='detail' ? [...app.querySelectorAll('aside [data-action^="compare:"]:enabled')].map(row=>row.dataset.action.slice('compare:'.length))
@@ -804,6 +907,7 @@ function receive(next,own=false) {
   }
   if (s && (s.version > next.version || s.approved || (s.version === next.version && !next.approved))) return
   const prev = s
+  document.querySelector('#remove-furniture[open]')?.close('changed')
   s = next
   if (own) {
     // La escena ya muestra la decisión. Confirmarla no debe interrumpir un
@@ -814,6 +918,19 @@ function receive(next,own=false) {
     sample=s.settings.style
     furnished=true
     failedDecision=null
+    if (panel==='detail') {
+      panel=quoteView?.piece?'review':''
+      option=''
+      after=false
+      originView=null
+    }
+    if (objectFocus) {
+      const index=prev.placements.findIndex((place,i)=>(place.slot ?? legacyFurnitureKey(prev.placements,i))===objectFocus.slot)
+      const target=index<0?null:furnitureKey(prev.placements,index)
+      const current=s.placements.findIndex((p,i)=>target?furnitureKey(s.placements,i)===target:p.kind===objectFocus.kind)
+      if (current<0) objectFocus=selectedSlot=null
+      else if (target) objectFocus.slot=selectedSlot=s.placements[current].slot ?? legacyFurnitureKey(s.placements,current)
+    }
     if (panel==='edit') {
       editor.preview=s
       editor.patch={}
@@ -891,7 +1008,6 @@ function receive(next,own=false) {
     const initialStyle=params.get('estilo')
     if (!started && s.market) {
       if (Object.hasOwn(marketStyles,initialStyle)) sample=initialStyle
-      if (fromCover && params.get('escritorio')==='1') fixed={work:true}
       if (fromCover && params.get('sofa')==='alternativo' && Object.hasOwn(styles,sample)) {
         fixed={...fixed,choices:{sofa:sample==='clay'?'194.828.19':'132851667'}}
       }
@@ -1038,7 +1154,7 @@ async function call(data) {
     // El servidor pudo guardar el cambio antes de perder la respuesta.
     // Leer de nuevo es seguro incluso cuando no se debe repetir la acción.
     await currentSession().then(receive).catch(()=>{})
-    throw error
+    throw new Error('No se pudo confirmar la respuesta. Revisa la conexión e inténtalo de nuevo.',{cause:error})
   }
   if (response.status === 409) receive(await currentSession())
   const result = await response.json().catch(() => ({}))
@@ -1117,6 +1233,12 @@ async function saveDecision(patch,draft) {
         s.version!==version || next.version!==version+1 || !next.configured ||
         draft && JSON.stringify(next.settings)!==JSON.stringify(draft.settings))
       throw new Error('No se pudo confirmar el diseño. Revisa la versión de la propuesta.')
+    if (patch.removedFurniture) {
+      const confirmed=new Set(next.settings.removedFurniture ?? [])
+      if (confirmed.size!==patch.removedFurniture.length || patch.removedFurniture.some(key=>!confirmed.has(key)) ||
+          next.placements.some((_,i)=>confirmed.has(furnitureKey(next.placements,i))))
+        throw new Error('El servidor no confirmó la retirada. Se conserva la pieza.')
+    }
     receive(next,true)
     if (!draft) display()
     if (draft) toast('Diseño guardado en la propuesta',2400)
@@ -1229,7 +1351,7 @@ function readForm() {
     budget: Number(f.budget.value.replace(/[$.\s]/g, '')),
     keys: f.keys.value,
     deadline: f.deadline.value,
-    work: f.work.checked,
+    work: editor.patch.work ?? editor.preview?.settings.work ?? s.settings.work ?? false,
     ...(s.market ? {district:destination(f.district) || f.district.value,priority:f.priority.value} : {}),
   }
 }
@@ -1328,7 +1450,7 @@ function mountVisit() {
     (!panel || panel==='detail' || panel==='edit' && !editor.thinking && !!editor.preview && app.querySelector('#request')?.checkValidity())
   return startVisit({
     scene, notify:toast, editable, available, stopDictation, rememberTrial, undoTrial,
-    autoSave,commit:saveDecision,
+    autoSave,commit:saveDecision,remove:removeFurniture,
     restore({patch,state}) {
       if (panel!=='edit' || state.id!==s.id || state.version!==s.version) return
       editor.patch=patch
@@ -1708,7 +1830,7 @@ app.onsubmit = async (e) => {
     return
   }
   const patch = readForm()
-  if (!patch.work && (patch.locks || s.settings.locks).some((k) => ['desk', 'office'].includes(k))) {
+  if (!patch.work && (patch.locks || s.settings.locks).some(k=>['desk','office'].includes(k))) {
     toast('Libera las piezas de teletrabajo que pediste conservar.')
     return
   }
@@ -1824,12 +1946,6 @@ app.oninput = (e) => {
       editor.message = ''
       editor.text = ''
       app.querySelector('textarea').value = ''
-    }
-    if (e.target.name === 'work') {
-      room = 'home'
-      document.body.classList.remove('near')
-      moveCamera(room)
-      visit?.syncCamera()
     }
     const key = requestIndex
     clearTimeout(draftTimer)
@@ -2032,6 +2148,19 @@ app.onclick = async (e) => {
       if (await act('reopen') && action==='cartChange') pick(value)
       return
     }
+    if (action==='removeBed' || action==='exclude' && !vendor && s.sale && button.closest('.exclude-piece')) {
+      if (!autoSave()) return
+      try {
+        const index=action==='removeBed' ?
+          editor.preview?.placements.findIndex(p=>p.kind==='bed' && p.id===button.dataset.key) ?? -1 : null
+        const removed=await removeFurniture(index,value)
+        if (removed) {
+          visit.change()
+          toast('Retirada guardada en la propuesta.')
+        }
+      } catch (error) { toast(error.message) }
+      return
+    }
     if (action==='exclude' || action==='restore') return act(action,{sku:value})
     if (action==='copyRequest') {
       const text = copyRequest(s,Number(value))
@@ -2059,8 +2188,7 @@ app.onclick = async (e) => {
       app.querySelector('.tag')?.remove()
       break
     case 'sample':
-      // Una nueva paleta reemplaza el sofá de muestra y mantiene el escritorio.
-      await selectStyle(value,fixed?.choices ? (fixed.work ? {work:true} : null) : fixed,true)
+      await selectStyle(value,fixed?.choices ? null : fixed,true)
       break
     case 'visit': {
       const rooms=cameraViews(cameraState())

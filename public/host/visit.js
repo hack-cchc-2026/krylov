@@ -97,12 +97,19 @@ export function startVisit(viewer) {
     container.insertAdjacentHTML('afterbegin',models.map((model,i)=>
       ownFurniture(model,viewer.scene.photoModel(i)?.item,i)).join(''))
   }
+  function syncPhoto() {
+    const available=host.photoOnly() && viewer.autoSave() && viewer.available()
+    for (const button of document.querySelectorAll('#app [data-action=photo]')) button.hidden=!available
+    return available
+  }
   function syncMenu(menu) {
     settings.hidden=!menu || !viewer.available()
+    const links=menu?.querySelector('.menu-links')
+    host.ready.then(()=>{
+      if (destroyed) return
+      if (syncPhoto() && links?.isConnected) syncFurniture(links)
+    })
     if (menu) {
-      const photo=menu.querySelector('[data-action=photo]')
-      if (photo) host.ready.then(()=>{photo.hidden=!host.photoOnly() || !viewer.available()})
-      if (photo && viewer.available()) syncFurniture(photo.parentElement)
       const offers=menu.querySelector('[data-action=offers]')
       if (offers) host.ready.then(()=>{offers.hidden=!host.has('offers')})
       const light=settings.querySelector('[data-action=lighting]')
@@ -341,6 +348,7 @@ export function startVisit(viewer) {
     })
   }
   function refresh() {
+    syncPhoto()
     controls.classList.toggle('reduced',viewer.scene.reduced)
     output.hidden=output.hasAttribute('data-chat') && !!document.querySelector('body:not(.visit-folded) .chat-log')
     controls.hidden=destroyed || !viewer.editable() || !session && !utterance && !viewer.available()

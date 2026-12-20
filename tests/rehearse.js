@@ -165,7 +165,7 @@ try {
         .fill('Conserva la cama, agrega un lugar para teletrabajar y mantén el presupuesto')
       await click('read')
       await wait('.response')
-      assert.ok(await page.isChecked('[name=work]'))
+      assert.match(await page.innerText('.response'), /Con escritorio y silla/)
       await page
         .locator('textarea')
         .fill('Mejor sube el tope a 3.200.000 pesos. Puedo esperar dos semanas más.')
@@ -173,13 +173,14 @@ try {
       await page.waitForFunction(() => document.querySelector('[name=budget]').value === '$3.200.000')
     }
     await arm()
-    await page.locator('button[type=submit]').click()
+    await page.locator('#request button[type=submit]').click()
     await wait('.skip')
     await wait('.quote')
     rehearsal.motion = await finish()
     const current = await state()
     assert.equal(current.quote.feasible, true)
     if (i === 1) {
+      assert.equal(current.settings.work, true)
       assert.equal(current.placements.length, 14)
       assert.deepEqual(current.settings.locks, ['bed'])
     }

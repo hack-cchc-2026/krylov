@@ -16,7 +16,7 @@ await once(server,'listening')
 const root='http://127.0.0.1:'+server.address().port
 let browser
 try {
-  if (process.platform==='darwin') process.env.CFFIXED_USER_HOME=options.dataDir
+  if (process.platform==='darwin') process.env.CFFIXED_USER_HOME??=options.dataDir
   browser=await launchBrowser()
   const page=await browser.newPage({locale:'es-CL',reducedMotion:'reduce'})
   page.setDefaultTimeout(10000)
@@ -91,6 +91,7 @@ try {
   const savedB=await verify(b,'olive',2)
   assert.notDeepEqual(savedA.settings.choices,savedB.settings.choices)
   await el('.quote [data-action=edit]').click()
+  assert.equal(await el('input[name=work]').count(),0)
   await el('[data-action=chat]').click()
   const speak=async text=>{
     const count=writes.length
