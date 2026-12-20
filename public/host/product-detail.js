@@ -43,6 +43,11 @@ export function arrangeProduct(panel,base,kind,sku,draft,originalSku=base.settin
     available?'': 'Despacho y montaje por cotizar'].filter(Boolean).join(' · ')
   if (pending || accept?.disabled) conditions.className='danger'
   summary.append(amount,conditions)
+  if (base.sale && kind==='tv') {
+    const note=document.createElement('small')
+    note.textContent='El televisor se retira junto con el rack. Te pediremos confirmación.'
+    summary.append(note)
+  }
   if (qty===1) shop.querySelector('b')?.remove()
   if (status?.matches('p')) details.append(status)
   const other=panel.querySelector('h3')

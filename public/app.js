@@ -406,29 +406,34 @@ function chooseRemoval(model,group,selected,changed) {
   dialog.setAttribute('aria-labelledby','remove-title')
   const label=group[0].kind==='chair'?'silla':categories[group[0].kind][0]
   const female=['cama','silla','mesa','alfombra','lavadora'].includes(label.split(' ')[0])
-  const one='Quitar '+(female?'esta ':'este ')+label
+  const tv=model.kind==='tv'
+  const one=tv?'Quitar rack y televisor':'Quitar '+(female?'esta ':'este ')+label
   const all='Quitar '+(female?'todas':'todos')+' ('+group.length+')'
+  const description=tv?'El televisor forma parte del conjunto del rack. Se quitarán ambos de la escena y de la cotización.' :
+    group.length===1?'Queda un ejemplar.':group.length+' ejemplares en esta propuesta.'
   dialog.innerHTML=`<form method="dialog">
     <h2 id="remove-title">${esc(model.name)}</h2>
-    <p>${changed?'La propuesta cambió. Revisa tu selección. ':''}${group.length===1?'Queda un ejemplar.':group.length+' ejemplares en esta propuesta.'}</p>
-    <label>Ejemplar<select name="instance">
+    <p>${changed?'La propuesta cambió. Revisa tu selección. ':''}${description}</p>
+    ${tv?'':`<label>Ejemplar<select name="instance">
       <option value="" disabled>Elige el ejemplar</option>
       ${group.map(({key,number})=>`<option value="${esc(key)}">${esc(label)} ${number}</option>`).join('')}
-    </select></label>
+    </select></label>`}
     <button value="one" class="primary">${esc(one)}</button>
     ${group.length>1?`<button value="all">${all}</button>`:''}
-    <button value="cancel">Cancelar</button>
+    <button value="cancel" ${tv?'autofocus':''}>Cancelar</button>
   </form>`
   const field=dialog.querySelector('select')
-  field.value=selected?.key ?? ''
-  field.onchange=()=>{dialog.querySelector('[value=one]').disabled=!field.value}
-  field.onchange()
+  if (field) {
+    field.value=selected?.key ?? ''
+    field.onchange=()=>{dialog.querySelector('[value=one]').disabled=!field.value}
+    field.onchange()
+  }
   document.body.append(dialog)
   dialog.showModal()
   return new Promise(resolve=>{
     dialog.onclose=()=>{
       dialog.remove()
-      resolve({action:dialog.returnValue,key:field.value})
+      resolve({action:dialog.returnValue,key:field?.value ?? group[0].key})
     }
   })
 }
@@ -440,16 +445,24 @@ async function removeFurniture(index,sku) {
   if (place) sku=place.sku ?? state.settings.choices[place.kind]
   let changed=false
   while (autoSave()) {
-    const group=instances(state,sku)
     const model=product(state,sku)
+    // El cotizador añade una TV por el rack seleccionado. Solo el rack
+    // tiene una posición física que se pueda retirar y deshacer.
+    const tv=model?.kind==='tv'
+    const {choices,locks}=state.settings
+    const group=instances(state,tv?choices.console:sku)
+    if (tv && (sku!==choices.tv || group.length!==1 || group[0].kind!=='console'))
+      throw new Error('Revisa el conjunto del rack y el televisor en la propuesta actual.')
     if (!model || !group.length) throw new Error('La pieza ya no está disponible en esta propuesta.')
-    if (state.settings.locks.includes(model.kind)) throw new Error('Primero libera la pieza que pediste conservar.')
-    const selected=changed?null:group.find(item=>index!=null ? item.index===index :
+    if ((tv || model.kind==='console') && (locks.includes('console') || locks.includes('tv')))
+      throw new Error('Primero libera el rack y el televisor para retirar el conjunto.')
+    if (locks.includes(model.kind)) throw new Error('Primero libera la pieza que pediste conservar.')
+    const selected=tv?group[0]:changed?null:group.find(item=>index!=null ? item.index===index :
       item.slot===selectedSlot || item.key===selectedSlot)
     if (!changed && !selected && (index!=null || selectedSlot))
       throw new Error('Vuelve a seleccionar el ejemplar en Mover muebles.')
     let keys=[group[0].key]
-    if (group.length>1 || changed) {
+    if (tv || group.length>1 || changed) {
       const {action,key}=await chooseRemoval(model,group,selected,changed)
       if (!['all','one','changed'].includes(action)) return false
       if (action!=='changed') {
