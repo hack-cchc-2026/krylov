@@ -152,7 +152,7 @@ const cameraState=()=>panel==='edit' ? editor.preview || s : panel==='detail' &&
   detailDraft : browsing()?currentOffer():s
 const cameraViews=state=>roomsFor(state,visit || state.unit?.geometry ? roomViews(state) : [])
 const currentCamera=()=>browsing()?(lens==='inside'?previewRoom:'home'):room
-let cameraZoom=1,objectFocus,selectedSlot
+let cameraZoom=1,objectFocus,selectedSlot,selectedSku
 function walked(x,z,chosen) {
   if(!s || playing || wipe!==null || waiting || panel && !folded() ||
      browsing() && lens==='photo')return false
@@ -604,7 +604,8 @@ function render() {
       phase:list.dataset.phase,
       position:list.scrollTop,
       expanded:new Set(Array.from(list.querySelectorAll('.order-group[open]'),el=>el.dataset.seller)),
-      piece:panel==='detail'?kind:null
+      piece:panel==='detail'?kind:null,
+      sku:selectedSku
     }
   }
   const content =
@@ -615,7 +616,7 @@ function render() {
         : panel === 'delivery'
           ? deliveries(s)
           : panel === 'detail'
-            ? s.market ? marketDetail(s,kind,option,after,shippingPreview?.rates,!!quoteView?.piece) : detail(s, kind, option, after, planIndex)
+            ? s.market ? marketDetail(s,kind,option,after,shippingPreview?.rates,!!quoteView?.piece,selectedSku) : detail(s, kind, option, after, planIndex)
             : panel === 'issue'
               ? s.market ? marketIssue(s) : issue(s, planIndex)
               : ''
@@ -672,7 +673,7 @@ function render() {
     }
   }
   delivery.render(panel==='review' && s.market)
-  if (visit && panel==='detail') arrangeProduct(app.querySelector('aside'),s,kind,after && option,detailDraft)
+  if (visit && panel==='detail') arrangeProduct(app.querySelector('aside'),s,kind,after && option,detailDraft,selectedSku)
   if(visit && (panel==='detail' || panel==='edit'))movementAction()
   if (panel==='edit') bedRemovalActions()
   // Preparar solo los modelos que se ofrecen en la ficha o la conversación.
@@ -700,7 +701,11 @@ function render() {
         group.open=true
       }
       list.scrollTop=quoteView.position
-      if(quoteView.piece)list.querySelector('[data-action="pick:'+quoteView.piece+'"]')?.focus({preventScroll:true})
+      if(quoteView.piece) {
+        const buttons=list.querySelectorAll('[data-action="pick:'+quoteView.piece+'"]')
+        Array.from(buttons).find(button=>!quoteView.sku || button.closest('[data-sku]')?.dataset.sku===quoteView.sku)
+          ?.focus({preventScroll:true})
+      }
     }
     quoteView=null
   }
@@ -817,7 +822,7 @@ function editBed(id) {
   field.focus()
   field.scrollIntoView({block:'center'})
 }
-function pick(key, auto = false, index = 0, slot) {
+function pick(key, auto = false, index = 0, slot, sku) {
   if (waiting) return
   if(key==='bed' && !auto && !s.prepared && !s.approved && visit) {
     const beds=cameraState().placements.filter(p=>p.kind==='bed')
@@ -866,7 +871,14 @@ function pick(key, auto = false, index = 0, slot) {
   }
   if (panel === 'delivery') scene.split(false)
   scene.skip()
-  if (visit && panel==='detail' && key===kind) return focusObject(key,undefined,instance)
+  // Pedidos identifica el modelo, la escena identifica además el ejemplar.
+  // Una nueva selección sin esos datos vuelve a la referencia de la familia.
+  if (slot && !sku) {
+    const {placements}=s
+    sku=placements.find((p,i)=>p.kind===key && (p.slot ?? legacyFurnitureKey(placements,i))===slot)?.sku
+  }
+  if (visit && panel==='detail' && key===kind && sku===selectedSku) return focusObject(key,undefined,instance)
+  selectedSku=sku
   rememberView()
   objectFocus=null
   detailDraft=lastTrial=null
@@ -2433,7 +2445,7 @@ app.onclick = async (e) => {
       break
     }
     case 'pick':
-      pick(value)
+      pick(value,false,0,undefined,button.closest('.order-item[data-sku]')?.dataset.sku)
       break
     case 'compare':
       if (visit) return compareProduct(value)
