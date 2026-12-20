@@ -36,7 +36,12 @@ export function salesHref({unit,sale,id}) {
 // con rutas locales y la unidad de la sesión, nunca con una URL del visitante.
 export function viewerOrigin(params) {
   const values=params.getAll('desde')
-  return values.length===1 && ['inicio','proyectos','lista','ficha','propuestas'].includes(values[0]) ? values[0] : ''
+  return values.length===1 && ['inicio','proyectos','lista','ficha','propuestas','edificio'].includes(values[0]) ? values[0] : ''
+}
+// Lista de propuestas de un edificio. La unidad de la sesión identifica el
+// edificio y la propuesta vuelve a abrirse con su identificador, nunca con el alias.
+export function buildingHref({unit,sale,id}) {
+  return '/ventas.html?proyecto='+encodeURIComponent(unit.id)+(sale && id?'&propuesta='+encodeURIComponent(id):'')
 }
 export function viewerExit(state,origin='') {
   if(origin==='inicio')return {href:'/inicio.html',label:'Volver al inicio',compact:'Inicio'}
@@ -45,7 +50,8 @@ export function viewerExit(state,origin='') {
     if(origin==='lista')return {href:'/unidades.html#unit-'+id,label:'Volver a proyectos',compact:'Proyectos'}
     if(origin==='ficha')return {href:'/unidades.html?unidad='+id,label:'Volver a la ficha',compact:'Ficha'}
     if(origin!=='proyectos' && state.sale){
-      const href=origin==='propuestas'?'/ventas.html?propuesta='+encodeURIComponent(state.id):salesHref(state)
+      const href=origin==='propuestas'?'/ventas.html?propuesta='+encodeURIComponent(state.id):
+        origin==='edificio'?buildingHref(state):salesHref(state)
       return {href,label:'Volver a propuestas',compact:'Propuestas'}
     }
     return {href:'/unidades.html?proyecto='+id,label:'Volver al proyecto',compact:'Proyecto'}

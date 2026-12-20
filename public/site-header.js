@@ -22,7 +22,12 @@ export function connectHeader() {
   const unit=params.get('unidad') || params.get('ampliar') || params.get('disenar')
   const loading=params.get('nuevo')==='proyecto'
   let back=home, label='Inicio'
-  if(unit && params.get('desde')!=='lista' && /^[A-Z0-9]{8}$/.test(unit)){
+  const valid=id=>/^[A-Z0-9]{8}$/.test(id ?? '')
+  // Las propuestas de un edificio vuelven a la gestión de ese edificio.
+  if(location.pathname==='/ventas.html' && valid(project)){
+    back='/unidades.html?proyecto='+project+'&todos=1'
+    label='Volver al proyecto'
+  }else if(unit && params.get('desde')!=='lista' && valid(unit)){
     back='/unidades.html?proyecto='+unit+(params.has('ampliar')?'&todos=1':'')
     label='Volver al proyecto'
   }else if(project || unit || (loading && params.get('desde')!=='inicio')){
