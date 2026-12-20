@@ -94,8 +94,9 @@ try {
     await step('w',200)
     await page.waitForTimeout(300)
     assert.equal(currentRoom(),'room4')
-    await step('s',2600)
-    await page.waitForURL(url=>url.searchParams.get('ambiente')!=='room4')
+    // El avance por tecla depende de los cuadros que dibuja el equipo de prueba.
+    for(let i=0;i<20 && currentRoom()==='room4';i++)await step('s',500)
+    assert.notEqual(currentRoom(),'room4','Retroceder por la puerta debe salir del baño')
   }
   await click('nav [data-action="view:bedroom"]')
   assert.equal(currentRoom(),'bedroom')
