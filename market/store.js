@@ -260,7 +260,6 @@ export function createMarketStore(dir, reader=createReader(), clock=today, getPr
     const revision=unit?digest(unit):undefined
     if (!state) {
       const initial=start(id,day,inventory(unit),unit?.district)
-      if(unit?.geometry && unit.bedrooms>1 && unit.geometry.rooms.length>2) initial.settings.work=true
       save({...initial,revision,planRevision:planDigest(unit?.geometry)})
       state=load(id)
     }

@@ -119,7 +119,7 @@ test('las reservas de una foto y un mueble comercial funcionan en ambos sentidos
 test('retirar el escritorio retira su posición y deshacer recupera la instancia desplazada',async t=>{
   const {id,store,save}=setup(t)
   const move={x:0,z:-1.5,angle:19}
-  const moved=await save({furnitureMoves:{'desk:0':move}})
+  const moved=await save({work:true,furnitureMoves:{'desk:0':move}})
   const without=await save({work:false})
   assert.equal(without.placements.some(p=>p.kind==='desk'),false)
   assert.deepEqual(without.settings.furnitureMoves,{})

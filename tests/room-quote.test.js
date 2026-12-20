@@ -141,6 +141,7 @@ test('un pedido antiguo conserva productos y subtotal hasta volver a editarlo',a
   const file=join(dir,'cl-'+Buffer.from(id).toString('hex')+'.json')
   const old=JSON.parse(readFileSync(file))
   old.configured=true
+  old.settings.work=true
   old.items=old.items.filter(p=>!p.planSize)
   const expected=Object.entries(s.settings.choices).map(([kind,sku])=>({
     sku,subtotal:old.items.find(p=>p.sku===sku).price*(['chair','night'].includes(kind)?2:1)

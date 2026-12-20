@@ -113,8 +113,8 @@ export function groupsFor(site,work,{items={},compactBeds=[],bedChoices={},seats
     }
     group('dining','comedor',dining,variants,{optional:true})
   }
-  const offices=rooms('office')
-  if(work || offices.length) {
+  if(work) {
+    const offices=rooms('office')
     const desk=size('desk'),chair=size('office')
     const targets=offices.length?offices:[...new Set([...bedrooms.slice(1),...living,...bedrooms.slice(0,1)])]
     group('desk','escritorio',targets,[{w:Math.max(desk.w,chair.w),d:desk.d+.08+chair.d,loss:0,

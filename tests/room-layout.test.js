@@ -180,12 +180,21 @@ test('cada dormitorio tiene una cama y cambiar la del segundo respeta los otros 
   assert.deepEqual([next[0],next[2]],[beds[0],beds[2]])
 })
 
-test('una oficina recibe el escritorio sin invadir el dormitorio aunque el teletrabajo esté desactivado',()=>{
-  const plan=validateGeometry({...separateKitchen,program:{bedrooms:1,bathrooms:1,
-    labels:[{id:'r5',type:'office',x:-3,z:-1.5}]}})
-  const {placements}=layout(plan,false,selectionFor())
-  assert.deepEqual(placements.filter(p=>p.roomId==='r5').map(p=>p.kind),['desk','office'])
-  assert.equal(placements.filter(p=>p.kind==='bed').length,1)
+test('el puesto se añade solo a pedido y usa la oficina si existe, sin quitar camas ni sillas del comedor',()=>{
+  const office={bedrooms:1,bathrooms:1,labels:[{id:'r5',type:'office',x:-3,z:-1.5}]}
+  for(const program of [office,separateKitchen.program]) {
+    const plan=validateGeometry({...separateKitchen,program})
+    const options=selectionFor()
+    for(const work of [false,true]) {
+      const {placements,omitted}=layout(plan,work,options)
+      const pieces=placements.filter(p=>p.kind==='desk' || p.kind==='office')
+      assert.deepEqual(pieces.map(p=>p.kind),work?['desk','office']:[])
+      if(program===office)assert.deepEqual(placements.filter(p=>p.roomId==='r5'),pieces)
+      assert.equal(placements.filter(p=>p.kind==='bed').length,program.bedrooms)
+      assert.equal(placements.filter(p=>p.kind==='chair').length,2)
+      assert.ok(!omitted.includes('escritorio'))
+    }
+  }
 })
 
 test('una comparación respeta los bordes reales de dos muebles ya girados a mano',()=>{
