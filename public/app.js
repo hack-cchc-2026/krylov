@@ -140,14 +140,14 @@ let previewRoom = 'inside'
 // El living tiene dos encuadres de portada. El selector sigue mostrando un único ambiente.
 let coverAngle = null
 const previewAngle = () => coverAngle || previewRoom
-let furnished = true
+let furnished = true, choosingStyle = false, offerPatch
 let sample = 'natural', offer = null, fixed = null, sampling = 0
 let initialPreview
 const currentOffer = () => offer?.version === s.version ? { ...offer, stock: s.stock } : s
 const stylePatch = name => s.market ? {style:name} : {choices:styles[name].choices}
 const limitsForOffer = () => ({ ...stylePatch(sample), ...fixed })
-const browsing = () => !started && !panel
-const exploringUnit = () => started && !playing && !panel && wipe === null
+const browsing = () => (!started || choosingStyle) && !panel
+const exploringUnit = () => started && !choosingStyle && !playing && !panel && wipe === null
 const cameraState=()=>panel==='edit' ? editor.preview || s : panel==='detail' && after && detailDraft ?
   detailDraft : browsing()?currentOffer():s
 const cameraViews=state=>roomsFor(state,visit || state.unit?.geometry ? roomViews(state) : [])
@@ -185,7 +185,7 @@ function moveCamera(name,instant=false) {
 function syncViewLink() {
   if (paired || !s.market || playing || wipe!==null) return
   if (panel && panel!=='review' || lens==='photo' && !started) return
-  const target=started ? room : lens==='home' ? 'home' : previewRoom
+  const target=currentCamera()
   const vista=panel==='review'?'cotizacion':target==='home'?'planta':'3d'
   const query=viewQuery(vista)
   if (vista==='3d') query.set('ambiente',target==='inside' ? coverAngle || target : target)
@@ -198,30 +198,67 @@ function syncViewLink() {
   const search='?'+query
   if (location.search!==search) history.replaceState(null,'',search)
 }
+// La entrada desde vacío y el barrido parten de lo que ve el comprador,
+// incluso si el servidor resolvió todas las referencias sin patch.choices.
+async function prepareDesign(before,draft,empty,animate) {
+  const different=!before || before.settings.style!==draft.settings.style ||
+    JSON.stringify(before.settings.choices)!==JSON.stringify(draft.settings.choices)
+  const sweep=animate && !empty && different && before ? await transitions?.prepare() : null
+  return ()=>{
+    if (empty) {
+      furnished=true
+      scene.furnish(draft,true)
+    } else if (!animate || different || JSON.stringify(before.settings)!==JSON.stringify(draft.settings)) {
+      scene.display(draft,true)
+      sweep?.()
+    }
+  }
+}
+function selectPalette(name) {
+  sample=name
+  if (s.market && lens==='photo' && !Object.hasOwn(styles,name)) {
+    lens='inside'
+    scene.move(lens,undefined,0)
+  }
+}
+async function showPalette(patch,index,check) {
+  const before=currentOffer(), empty=!furnished || lens==='photo'
+  const draft=await previewProduct(patch,index,check)
+  if (draft.settings.style!==patch.style) throw new Error('No se pudo aplicar ese estilo.')
+  const draw=await prepareDesign(before,draft,empty,true)
+  check?.()
+  if (index!==requestIndex || !browsing() || draft.version!==s.version || !autoSave())
+    throw new Error('Cambió la propuesta. Vuelve a elegir el estilo.')
+  selectPalette(patch.style)
+  offer=draft
+  offerPatch=patch
+  if (lens!=='photo') draw()
+  render()
+  return {patch,draft}
+}
 async function selectStyle(name, limits = fixed, show = false) {
   const decide=show && autoSave()
   const patch={...stylePatch(name),...limits}
   const index = ++requestIndex
   sampling = index
   try {
+    if (decide) {
+      const {draft}=await showPalette(patch,index)
+      fixed=limits
+      await saveDecision(patch,draft)
+      return
+    }
     const draft = await previewProduct(patch,index)
-    if (panel || started && !decide) return
-    if (decide && draft.settings.style!==name) throw new Error('No se pudo aplicar ese estilo.')
-    sample = name
+    if (!browsing()) return
+    selectPalette(name)
     fixed = limits
     offer = draft
     visit?.invalidate()
-    if (s.market && lens==='photo' && !Object.hasOwn(styles,name)) {
-      lens='inside'
-      scene.move(lens,undefined,0)
-    }
     if (s.market && show && !furnished) {
       furnished = true
       scene.furnish(draft,true)
-    } else if (started) scene.display(draft,true)
-    else display()
+    } else display()
     render()
-    if (decide) await saveDecision(patch,draft)
   } catch (error) {
     if (index === requestIndex) {
       render()
@@ -476,7 +513,7 @@ function unitMenu() {
     <button type="button" role="switch" data-action="motion" aria-checked="${scene.reduced}">
       Reducir movimiento<span aria-hidden="true"></span>
     </button>
-    ${started && !playing && !panel && wipe===null ? btn('replay','Repetir animación','play') : ''}
+    ${exploringUnit() ? btn('replay','Repetir animación','play') : ''}
     ${browsing() && s.market && !loadedPlan && lens!=='photo' && Object.hasOwn(styles,sample)
       ? btn('lens:photo','Imagen de referencia','photo') : ''}
     ${s.unit && !browsing() && (!pilot || loadedPlan) ? btn('unitPlan','Ver mi plano','plan') : ''}
@@ -583,7 +620,7 @@ function render() {
               ? s.market ? marketIssue(s) : issue(s, planIndex)
               : ''
   reviewed = panel === 'review' ? s.version : null
-  document.body.className = [cover ? 'showroom ' + lens : '', started && !panel && !playing && wipe === null ? 'exploring' : '',
+  document.body.className = [cover ? 'showroom ' + lens : '', exploringUnit() ? 'exploring' : '',
     wipe !== null ? (s.market ? 'wiping market-wipe' : 'wiping') : '', !started ? 'empty' : '', panel && !folded() ? 'with-panel' : '', closeUp ? 'near' : '', playing ? 'playing' : '', visit?'commercial':'', folded()?'visit-folded':''].join(
     ' ',
   )
@@ -625,6 +662,15 @@ function render() {
             : nav()
     }
     ${!cover && !panel && !playing && wipe === null && room === 'home' ? `<div class="hint">${icon('orbit')} Toca el suelo para entrar al departamento</div>` : ''}`
+  // Mantener el ancho de la planta durante el fundido y las paletas a mano.
+  // Ya se guardó la elección. Pedidos debe leer esa versión sin reenviarla.
+  if (cover && choosingStyle) {
+    const action=app.querySelector('.opening [data-action=start]')
+    if (action) {
+      action.dataset.action='review'
+      action.innerHTML='Pedidos'+icon('arrow')
+    }
+  }
   delivery.render(panel==='review' && s.market)
   if (visit && panel==='detail') arrangeProduct(app.querySelector('aside'),s,kind,after && option,detailDraft)
   if(visit && (panel==='detail' || panel==='edit'))movementAction()
@@ -701,6 +747,7 @@ function restoreView() {
   scene.navigate(view)
 }
 function home(stay = false) {
+  choosingStyle=false
   const returning=originView && (panel==='detail' || panel==='edit')
   const keepCamera=visit && started && panel==='edit' && !returning
   lastTrial=detailDraft=null
@@ -732,7 +779,9 @@ function home(stay = false) {
   display()
   render()
 }
-function present(name) {
+function present(name,keepScene=false) {
+  if (choosingStyle) room=currentCamera()
+  choosingStyle=false
   requestIndex++
   const keepView=visit && name==='edit'
   if (!keepView) {
@@ -751,7 +800,7 @@ function present(name) {
     cameraZoom=1
     scene.move('home')
   }
-  display()
+  if (!keepScene) display()
   render()
 }
 function editBed(id) {
@@ -913,8 +962,9 @@ function receive(next,own=false) {
     // La escena ya muestra la decisión. Confirmarla no debe interrumpir un
     // fundido, invalidar el turno de voz ni volver a encuadrar la cámara.
     if (browsing()) room=lens==='inside'?previewRoom:'home'
+    choosingStyle=browsing() && own==='design'
     started=true
-    offer=fixed=lastTrial=detailDraft=null
+    offer=offerPatch=fixed=lastTrial=detailDraft=null
     sample=s.settings.style
     furnished=true
     failedDecision=null
@@ -939,6 +989,7 @@ function receive(next,own=false) {
     if (panel==='edit') editor.initial=JSON.stringify(readForm())
     return
   }
+  choosingStyle=false
   if (prev && visit) {
     objectFocus=null
     lastTrial=detailDraft=null
@@ -1222,9 +1273,22 @@ async function act(type, values = {}, version = s.version) {
 async function saveDecision(patch,draft) {
   if (!autoSave() || waiting || draft && (draft.id!==id || draft.version!==s.version))
     throw new Error('Cambió la propuesta. Revisa la selección.')
-  if (draft && s.configured && JSON.stringify(draft.settings)===JSON.stringify(s.settings)) return
+  if (draft && s.configured && JSON.stringify(draft.settings)===JSON.stringify(s.settings)) {
+    offer=offerPatch=failedDecision=null
+    if (panel==='edit') {
+      editor.patch={}
+      editor.preview=s
+      render()
+      editor.initial=JSON.stringify(readForm())
+    }
+    return
+  }
   const version=s.version
   waiting=saving=true
+  // La respuesta sustituirá los campos del formulario. Las demás paletas
+  // siguen disponibles para encadenar una elección sin perder datos escritos.
+  const controls=app.querySelectorAll('#request :enabled:not([data-action^="style:"])')
+  for (const control of controls) control.disabled=true
   try {
     const next=await call({type:'configure',version,patch})
     if (!autoSave() || next.id!==s.id || !next.sale || next.unit?.id!==s.unit.id ||
@@ -1239,7 +1303,7 @@ async function saveDecision(patch,draft) {
           next.placements.some((_,i)=>confirmed.has(furnitureKey(next.placements,i))))
         throw new Error('El servidor no confirmó la retirada. Se conserva la pieza.')
     }
-    receive(next,true)
+    receive(next,draft?'design':'furniture')
     if (!draft) display()
     if (draft) toast('Diseño guardado en la propuesta',2400)
   } catch (error) {
@@ -1262,6 +1326,7 @@ async function saveDecision(patch,draft) {
     throw error
   } finally {
     waiting=saving=false
+    for (const control of controls) if (control.isConnected) control.disabled=false
     visit?.refresh()
     const next=queuedStyle
     queuedStyle=null
@@ -1317,12 +1382,12 @@ function focusChat() {
 // Usamos la fecha local del servidor para simular, sin alterar la visita.
 const initialPatch=()=>!started ? limitsForOffer() :
   visit && s.settings.deadline<s.today ? {deadline:s.today} : {}
-function openEditor(chat=false,compact=false) {
+function openEditor(chat=false,compact=false,keepScene=false) {
   const fromCard=visit && panel==='detail' && after && detailDraft
   editor = { mode: s.market ? editor.preference || 'device' : editor.mode, preference:editor.preference,
     text: '', patch:initialPatch(), message: '',chat,folded:compact,
     history: s.market?loadChat():[], preview: fromCard || (started ? s : currentOffer()) }
-  present('edit')
+  present('edit',keepScene)
   if (s.market) editor.initial=JSON.stringify(readForm())
   if (fromCard) {
     editor.patch=mergePatch(editor.patch,{choices:{[kind]:fromCard.settings.choices[kind]}})
@@ -1476,6 +1541,7 @@ function mountVisit() {
       if (panel==='edit' && !opening) return {patch:editor.patch,state:editor.preview || s}
       if (panel==='detail' && after && detailDraft)
         return {patch:mergePatch(initialPatch(),{choices:{[kind]:option}}),state:detailDraft}
+      if (browsing() && offerPatch && offer?.version===s.version) return {patch:offerPatch,state:offer}
       return {patch:initialPatch(),state:browsing()?currentOffer():s}
     },
     async verify({version,unitId}) {
@@ -1483,12 +1549,14 @@ function mountVisit() {
       if (current.id!==id || !!current.sale!==!!s.sale || current.unit?.id!==unitId || current.version!==version ||
           current.prepared || current.approved) throw new Error('Cambió la propuesta. Revisa la última versión.')
     },
-    async show(patch,check,estimate,compact) {
+    async show(patch,check,estimate,compact,palette) {
       if (!available()) throw new Error('Cambió la selección.')
-      if (panel!=='edit') openEditor(true,compact)
+      if (palette && autoSave() && browsing()) return showPalette(patch,++requestIndex,check)
+      const empty=browsing() && !furnished
+      if (panel!=='edit') openEditor(true,compact,true)
       clearTimeout(draftTimer)
       const index=++requestIndex
-      const result=await showDraft(patch,index,check,estimate)
+      const result=await showDraft(patch,index,check,estimate,empty)
       if (index!==requestIndex || panel!=='edit') throw new Error('El borrador cambió.')
       if (estimate) editor.chat=true
       editor.message=''
@@ -1715,30 +1783,26 @@ async function undoTrial() {
   }
 }
 // Se prueba cada conjunto con el mismo cálculo que rige la autorización.
-async function showDraft(patch, index, check, estimate=false) {
+async function showDraft(patch,index,check,estimate=false,empty=false) {
   const calculate=delta=>previewProduct(delta,index,check)
   const result=estimate?await estimateCatalog(patch,calculate):{draft:await calculate(patch),patch}
   const {draft}=result
-  const before=editor.preview
-  const changing=check && before && Object.keys(patch.choices || {}).some(key=>
-    before.settings.choices[key]!==draft.settings.choices[key])
-  const reveal=changing?await transitions?.prepare():null
-  if (changing) check(draft)
+  if (!check) visit?.invalidate()
+  const draw=await prepareDesign(editor.preview,draft,empty,!!check || !!patch.style && autoSave())
+  check?.(draft)
   if (index !== requestIndex || panel !== 'edit' || draft.version !== s.version) {
     if (check) throw new Error('El borrador cambió.')
     return
   }
   editor.estimate=estimate
   editor.preview = draft
-  if (!check || !draft.placements.some(p=>p.kind===objectFocus?.kind)) objectFocus=null
+  if ((!check && !autoSave()) || !draft.placements.some(p=>p.kind===objectFocus?.kind)) objectFocus=null
   editor.patch = result.patch
   editor.options=undefined
-  scene.display(draft, true)
-  reveal?.()
+  draw()
   visit?.syncCamera()
   visit?.refresh()
   syncTrial()
-  if (!check) visit?.invalidate()
   return result
 }
 async function tryStyle(name) {
@@ -1757,6 +1821,7 @@ async function tryStyle(name) {
   }
   if (editor.thinking) return
   const index = ++requestIndex
+  if (name!=='exact' && autoSave()) sampling=index
   try {
     if (name === 'exact') {
       const draft = await call({ type: 'preview', version: s.version, patch })
@@ -1781,6 +1846,9 @@ async function tryStyle(name) {
       await saveDecision(patch,editor.preview)
   } catch (error) {
     if (index === requestIndex) toast(error.message)
+  } finally {
+    if (sampling===index) sampling=0
+    visit?.refresh()
   }
 }
 function dictate() {
@@ -1815,7 +1883,7 @@ function dictate() {
 }
 app.onsubmit = async (e) => {
   e.preventDefault()
-  if(waiting || document.body.hasAttribute('data-photo-editing'))return
+  if(waiting || sampling && autoSave() || document.body.hasAttribute('data-photo-editing'))return
   visit?.invalidate()
   if (e.target.hasAttribute('data-costs')) {
     const {delivery,assembly}=e.target.elements
@@ -2033,7 +2101,7 @@ app.onclick = async (e) => {
     else if (saving) toast('Espera a que se guarden los cambios.')
     return
   }
-  if (sampling && ['edit','chat','start','extendOffer','photo','moveFurniture'].includes(action)) return
+  if (sampling && ['edit','chat','start','extendOffer','photo','moveFurniture','review','offers','catalog','refresh'].includes(action)) return
   if (visit && ['home','style','sample','start','edit','view','lens','sun','plus','minus','wipe','reopen','undo',
     'accept','save','prepare','refresh','later','clearChat','review','chatCatalog','catalog','pick','replay',
     'write','lighting','compare','before','after','reject','preferences','chat','lock','exclude','restore'].includes(action))

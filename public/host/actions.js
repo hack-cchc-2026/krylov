@@ -87,14 +87,15 @@ export function createActions(viewer) {
         }
         if (!Object.keys(args).length) return 'Prueba «Ver camas» o «Agrega escritorio».'
         if (Object.keys(delta).length) {
-          const next = await (cap?estimate:preview)(delta,revision)
-          assertCurrent(next.revision)
-          const {settings,quote} = next.state
-          if (Object.keys(delta).some(k=>settings[k]!==delta[k])) return 'Revisa el diseño en el visor.'
           // Cotizar un límite (incluso con escritorio) sigue siendo una simulación.
           const decision=!cap && totalUf===undefined && totalClp===undefined &&
             (delta.style || delta.work!==undefined) && host.autoSave?.() &&
             calls.every(c=>['previewDesign','setView','setLighting','readQuote'].includes(c.name))
+          const simulate=cap?estimate:decision?host.choose:preview
+          const next=await simulate(delta,revision)
+          assertCurrent(next.revision)
+          const {settings,quote} = next.state
+          if (Object.keys(delta).some(k=>settings[k]!==delta[k])) return 'Revisa el diseño en el visor.'
           if (decision) {
             const saved=await host.accept(next.revision)
             assertCurrent(saved.revision)

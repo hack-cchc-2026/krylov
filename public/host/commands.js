@@ -164,6 +164,12 @@ export function visitCommands(text,rooms=[],split=true) {
         return requests.flat()
     }
   }
+  const style=words.match(/^(?:elige|selecciona|pon|cambia a) (?:el )?estilo ([a-z ]+)[.,]?$/)
+  if (style) {
+    const name=Object.keys(marketStyles).find(key=>
+      marketStyles[key].title.toLowerCase().normalize('NFD').replace(/\p{Mark}/gu,'').replaceAll('-',' ')===style[1])
+    if (name) return [{name:'previewDesign',args:{style:name}}]
+  }
   const budget=budgetCommand(words)
   if (budget) return [budget]
   if (/\b\d{7,}\b/.test(source)) return

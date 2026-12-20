@@ -34,18 +34,27 @@ export function createHost({scene,snapshot,show,notify,autoSave=()=>false,commit
     if (closed || expected!==revision || snapshot().state.id!==saleId)
       throw new Error('Cambió el borrador. Repite el ajuste.')
   }
-  async function simulate(delta,expected,estimate,compact=false) {
+  async function simulate(delta,expected,{estimate=false,compact=false,palette=false}) {
     check(expected)
     const {patch,state} = snapshot()
     const combined = mergePatch(patch,delta)
-    const result=await show(combined,()=>check(expected),estimate,compact)
+    if (delta.style && !delta.choices) {
+      // Al elegir otra paleta solo sobreviven las sustituciones protegidas.
+      const locks=combined.locks ?? state.settings.locks
+      for (const kind of Object.keys(combined.choices)) if (!locks.includes(kind)) delete combined.choices[kind]
+      if (!Object.keys(combined.choices).length) delete combined.choices
+    }
+    const result=await show(combined,()=>check(expected),estimate,compact,palette)
     check(expected)
     if (snapshot().state.version!==state.version) throw new Error('Cambió la propuesta.')
     change()
     return estimate?{...read(),lowest:result?.lowest}:read()
   }
-  const preview=(delta,expected,compact=false)=>simulate(delta,expected,false,compact)
-  const estimate=(delta,expected)=>simulate(delta,expected,true)
+  const preview=(delta,expected,compact=false)=>simulate(delta,expected,{compact})
+  const estimate=(delta,expected)=>simulate(delta,expected,{estimate:true})
+  const choose=(delta,expected)=>simulate(delta,expected,{
+    compact:!!delta.style,palette:!!delta.style && Object.keys(delta).length===1,
+  })
   // La simulación debe terminar sobre la versión original. Solo una decisión
   // del comprador puede promover su resultado a la versión siguiente.
   async function accept(expected) {
@@ -160,7 +169,7 @@ export function createHost({scene,snapshot,show,notify,autoSave=()=>false,commit
     modules.clear()
     deferred.clear()
   }
-  return {read,preview,estimate,accept,autoSave,apply,discard,removeFurniture,change,subscribe,run,destroy,ready,unitDesign,load,
+  return {read,preview,estimate,choose,accept,autoSave,apply,discard,removeFurniture,change,subscribe,run,destroy,ready,unitDesign,load,
     has:key=>modules.has(key) || deferred.has(key),
     photoOnly:()=>modules.get('items')?.photoOnly===true}
 }

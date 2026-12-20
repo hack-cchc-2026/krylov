@@ -77,7 +77,7 @@ try {
   }
   const a=await create('Luz')
   await choose('sample:clay')
-  await el('.quote').waitFor()
+  await el('.opening [data-action=review]').waitFor()
   assert.equal(writes.length,1)
   const href=await el('a.viewer-back').getAttribute('href')
   await el('[data-action=menu]').click()
@@ -86,7 +86,9 @@ try {
   await el('#sales-detail[open]').waitFor()
   const b=await create('Sol')
   await choose('sample:olive')
-  await el('.quote').waitFor()
+  await el('.opening [data-action=review]').click()
+  await el('.order-summary').waitFor()
+  assert.equal(writes.length,2)
   const savedA=await verify(a,'clay',2)
   const savedB=await verify(b,'olive',2)
   assert.notDeepEqual(savedA.settings.choices,savedB.settings.choices)
@@ -148,6 +150,8 @@ try {
   await page.route(api,async route=>{
     const r=route.request()
     if (r.method()==='POST' && r.postDataJSON().type==='configure') {
+      assert.ok(await el('#budget').isDisabled())
+      assert.ok(await el('[data-action="style:olive"]').isEnabled())
       await post(c,{type:'configure',version:3,patch:{style:'natural'}})
       return route.fulfill({status:409,json:{error:'Versión anterior'}})
     }
@@ -173,6 +177,7 @@ try {
   await el('#notice.on').waitFor()
   assert.doesNotMatch(await el('#notice').innerText(),/guardado/i)
   assert.equal((await get(c)).version,5)
+  assert.ok(await el('#budget').isEnabled())
   await el('a.viewer-back').click()
   await el('dialog[open]').waitFor()
   assert.equal(new URL(page.url()).searchParams.get('s'),c)
