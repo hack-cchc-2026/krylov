@@ -65,7 +65,9 @@ async function seed(dataDir) {
   const {width,depth,walls} = tracePlan({...info,data}, 65)
   const tour = visit('Arrayán', 65, 2, 180, 'Visita 604', {width,depth,walls,height:2.55,scale:'area'})
   await saveExample(dataDir,portfolio,tour.unitId,source)
+  // La muestra nueva parte sin puesto de trabajo. El comprador puede pedirlo
+  // por voz o conversación. Las salas ya creadas conservan su visita guardada.
   const {version} = store.get(tour.id)
-  await store.act(tour.id, {type:'configure', version, patch:{work:true, budget:2_500_000}})
+  await store.act(tour.id, {type:'configure', version, patch:{work:false, budget:2_500_000}})
   return {dataDir, cover:{pilot:pilot.id, tour:tour.id}}
 }

@@ -88,8 +88,8 @@ try {
   await page.setViewportSize({width:320,height:710})
   await capture('dormitorio-2')
   await el('nav [name=visit-room]').click({trial:true})
-  await el('nav [name=visit-room]').selectOption('workspace')
-  assert.equal(currentRoom(),'workspace')
+  // La muestra nueva parte sin puesto de trabajo: no ofrece la toma «Escritorio».
+  assert.equal(await el('nav [name=visit-room] option[value=workspace]').count(),0)
   await fit()
   await el('nav [name=visit-room]').selectOption('room4')
   assert.equal(currentRoom(),'room4')
