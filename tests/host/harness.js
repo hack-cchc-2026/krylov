@@ -30,7 +30,7 @@ function table(){
     '<td>40.000,00</td>'.repeat(12)+'</tr></table>'
 }
 
-export async function setup(keys=['items','offers'],{voiceSecret,localModelPort,transcribe}={}){
+export async function setup(keys=['items','offers'],{voiceSecret,localModelPort,transcribe,storeFactory=testStore}={}){
   const dataDir=await mkdtemp(join(tmpdir(),'habita-voz-'))
   const fetchOriginal=globalThis.fetch
   const variables=['PORT','HABITA_DATA','HABITA_LM_PORT','HABITA_ENSAYO','HABITA_STAFF_PIN','HABITA_VENTAS',
@@ -67,8 +67,8 @@ export async function setup(keys=['items','offers'],{voiceSecret,localModelPort,
   }
   try{
     const {createHostServer}=await import('../../features/host/server.js')
-    const options=keys===null ? {storeFactory:testStore} :
-      await (await import('./doubles.js')).doubles(dataDir,keys,testStore)
+    const options=keys===null ? {storeFactory} :
+      await (await import('./doubles.js')).doubles(dataDir,keys,storeFactory)
     server=await createHostServer({...options,dataDir,voiceSecret,transcribe})
     server.listen(0,'127.0.0.1')
     await once(server,'listening')

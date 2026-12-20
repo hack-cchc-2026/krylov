@@ -1,24 +1,18 @@
 // Recorrido local. Las exclusiones se guardan solo en una sesión temporal.
 // HABITA_MENU_PRICES=1 lee fichas públicas. No abre carritos ni modifica el portafolio.
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { tmpdir } from 'node:os'
+import { openProposal, proposalRoom } from './host/proposal.js'
 import sharp from 'sharp'
 import { launchBrowser } from './browser.js'
 
-process.env.HABITA_DATA = mkdtempSync(join(tmpdir(), 'habita-menu-'))
-process.env.PORT = '0'
-delete process.env.HABITA_ENSAYO
-delete process.env.OPENAI_API_KEY
-const { server } = await import('../server.js')
-if (!server.listening) await new Promise(resolve => server.once('listening', resolve))
-const root = 'http://127.0.0.1:' + server.address().port
 const dir = process.env.EVIDENCE || 'evidence/menu'
 mkdirSync(dir, {recursive:true})
 const live = process.env.HABITA_MENU_PRICES==='1'
 const report = {live, sizes:[], actions:[], errors:[]}
-const read = (id='MENU0001') => fetch(root+'/api/'+id).then(r => r.json())
+const host=await proposalRoom(live)
+const root=host.baseUrl
 let browser, page
 async function shot(name) {
   await page.evaluate(() => document.fonts.ready)
@@ -26,25 +20,17 @@ async function shot(name) {
   await sharp(await page.screenshot()).webp({quality:93}).toFile(join(dir,name+'.webp'))
 }
 try {
-  let opening = await read()
-  if(live){
-    const response = await fetch(root+'/api/MENU0001',{method:'POST',headers:{Origin:root,'Content-Type':'application/json'},
-      body:JSON.stringify({type:'refresh',version:opening.version})})
-    assert.equal(response.status,200)
-    opening=await response.json()
-  }
-  const images = new Set(opening.catalog.map(p=>p.image))
   browser = await launchBrowser()
   page = await browser.newPage({locale:'es-CL',timezoneId:'America/Santiago',reducedMotion:'reduce'})
   page.setDefaultTimeout(11000)
   page.on('pageerror',e=>report.errors.push(e.message))
+  const images=new Set()
   await page.route('**/*', async route=>{
     const request = route.request()
     if(request.url().startsWith(root+'/')) {
       if(request.method()==='GET')return route.continue()
       const {type}=request.postDataJSON()
-      if(type==='refresh')return route.fulfill({json:await read(new URL(request.url()).pathname.split('/').pop())})
-      if(['configure','preview','exclude','restore','undo'].includes(type)){
+      if(['create','refresh','configure','preview','exclude','restore','undo'].includes(type)){
         report.actions.push(type)
         return route.continue()
       }
@@ -59,19 +45,24 @@ try {
   const menu = page.locator('#unit-menu')
   const trigger=action('menu')
   const keyboard=key=>page.keyboard.press(key)
-  await page.goto(root+'/?s=MENU0001&vista=planta')
-  await page.locator('.opening').waitFor()
+  const {id,unit,other,api,read,draft}=await openProposal(page,root)
+  const control=await api(other.id)
+  if(live)for(const item of draft.catalog)images.add(item.image)
+  const refreshed=page.waitForResponse(r=>r.url()===root+'/api/'+id &&
+    r.request().method()==='POST' && r.request().postDataJSON().type==='refresh' && r.ok(),
+    {timeout:live?180000:11000})
+  await action('refresh').click()
+  assert.equal((await (await refreshed).json()).version,draft.version+1)
+  await page.locator('.check-price:enabled').waitFor()
+  const options=menu.locator('.view-options summary')
   await trigger.focus()
   await keyboard('Enter')
   await menu.waitFor()
   assert.equal(await action('reset').count(),0)
-  assert.equal(await menu.locator('a[href="/inicio.html"]').innerText(),'Inicio')
-  assert.equal(await menu.locator('a[href="/inicio.html#empezar"]').count(),0)
-  // Sin unidad, la salida lleva a la sala y nunca a subir un plano suelto.
-  assert.equal(await page.locator('.property .kicker').getAttribute('href'),'/unidades.html')
-  assert.equal(await page.locator('.property .kicker').innerText(),'Volver a la sala')
-  assert.equal(await menu.locator('a[href^="/unidades.html"]').count(),0)
-  await menu.locator('summary').focus()
+  assert.equal(await menu.locator('.menu-unit b').innerText(),unit.label)
+  assert.equal(await menu.locator('a[href="/unidades.html"]').innerText(),'Mis proyectos')
+  assert.equal(await menu.locator('a.sales-list').getAttribute('href'),await page.locator('a.viewer-back').getAttribute('href'))
+  await options.focus()
   await keyboard('ArrowRight')
   assert.ok(await action('motion').isVisible())
   await keyboard('ArrowDown')
@@ -80,10 +71,11 @@ try {
   assert.ok(await trigger.evaluate(el=>document.activeElement===el))
   assert.equal(await trigger.getAttribute('aria-expanded'),'false')
   await trigger.click()
-  await menu.locator('summary').click()
+  await options.click()
   await action('motion').click()
   assert.equal(await action('motion').getAttribute('aria-checked'),'false')
   await action('motion').click()
+  await trigger.click()
   await action('start').click()
   await page.locator('.quote').waitFor()
   assert.equal(await page.locator('iframe,.provider-link,a[href*="duo.html"]').count(),0)
@@ -95,7 +87,7 @@ try {
     assert.equal(await menu.locator('a[href*="proveedor"]').count(),0)
     assert.equal(await action('motion').isVisible(),false)
     await shot('menu-'+width)
-    await menu.locator('summary').click()
+    await options.click()
     assert.equal(await action('motion').getAttribute('aria-checked'),'true')
     await shot('vista-'+width)
     const check = await menu.evaluate(m=>{
@@ -111,7 +103,7 @@ try {
   }
   await action('review').click()
   const order = page.locator('details.order-group:has([data-action="pick:sofa"])')
-  await order.locator('summary').click()
+  await order.locator(':scope > summary').click()
   const marker = await order.elementHandle()
   await trigger.click()
   await keyboard('Escape')
@@ -123,20 +115,14 @@ try {
   const restore=action('restore:'+sku)
   await exclude.waitFor()
   await shot('excluir')
-  // La restricción por comuna corresponde al proveedor. La retirada del
-  // comprador se prueba en la sala con sesión real de clemente-ui.js.
-  const restrict=async state=>{
-    const response=await page.request.post(root+'/api/'+state.id,{headers:{Origin:root},
-      data:{type:'exclude',sku,version:state.version}})
-    assert.ok(response.ok(),await response.text())
-  }
+  // Una restricción de entrega llega desde el servidor con la ficha abierta.
+  const restrict=state=>api(id,{type:'exclude',sku,version:state.version})
   await restrict(original)
   await restore.waitFor()
   await shot('resultado')
-  if(!live && await page.locator('aside.issue').count() && original.quote.unverified)await action('refresh').waitFor()
   const blocked=await read()
   assert.deepEqual(blocked.excluded,[sku])
-  assert.deepEqual((await read('MENU0002')).excluded,[])
+  assert.deepEqual(await api(other.id),control)
   assert.equal(blocked.settings.choices.sofa,sku)
   assert.equal(blocked.quote.total,original.quote.total)
   await restore.click()
@@ -144,40 +130,31 @@ try {
   const restored=await read()
   assert.deepEqual(restored.excluded,[])
   assert.equal(restored.settings.choices.sofa,sku)
-  if(blocked.savings && Object.keys(blocked.savings.choices).length===1){
-    await action('review').click()
-    await order.locator('summary').click()
-    await action('pick:sofa').click()
-    await restrict(restored)
-    await action('accept').click()
-    await page.locator('.quote').waitFor()
-    const changed=await read()
-    assert.notEqual(changed.settings.choices.sofa,sku)
-    await action('review').click()
-    await page.locator('.omitted summary').click()
-    await restore.click()
-    await page.locator('.omitted').waitFor({state:'hidden'})
-    assert.deepEqual((await read()).excluded,[])
-    const label=s=>s.catalog.find(p=>p.sku===s.settings.choices.sofa).name
-    report.change={before:label(original),after:label(changed),subtotal:original.quote.total,revised:changed.quote.total}
-  } else {
-    report.change=null
-    if(live)assert.fail('Las fichas públicas no permitieron validar una sustitución individual.')
-  }
-  // Una unidad guardada vuelve al proyecto correcto y ofrece editar su ficha.
-  const created=await page.request.post(root+'/api/properties',{headers:{Origin:root},data:{
-    type:'create',role:'inmobiliaria',project:'Arrayán',district:'Ñuñoa',
-    units:[{floor:8,unit:'803',area:65,bedrooms:2,bathrooms:1}]
-  }})
-  assert.ok(created.ok(),await created.text())
-  const {units:[unit]}=await created.json()
-  await page.goto(root+'/?s='+unit.id+'&vista=planta')
+  assert.deepEqual(Object.keys(blocked.savings?.choices??{}),['sofa'])
+  await action('review').click()
+  await order.locator('summary').click()
+  await action('pick:sofa').click()
+  await restrict(restored)
+  await action('accept').click()
+  await page.locator('.quote').waitFor()
+  const changed=await read()
+  assert.notEqual(changed.settings.choices.sofa,sku)
+  await action('review').click()
+  await page.locator('.omitted summary').click()
+  await restore.click()
+  await page.locator('.omitted').waitFor({state:'hidden'})
+  assert.deepEqual((await read()).excluded,[])
+  const label=s=>s.catalog.find(p=>p.sku===s.settings.choices.sofa).name
+  report.change={before:label(original),after:label(changed),subtotal:original.quote.total,revised:changed.quote.total}
+  // El diseño de la unidad tiene su propio menú y vuelve al edificio.
+  await page.goto(root+'/?s='+unit.id+'&vista=planta&desde=proyectos')
+  await page.locator('#voice-start').waitFor()
   await trigger.click()
   assert.equal(await menu.locator('.menu-unit b').innerText(),unit.label)
   assert.equal(await menu.locator('a[href="/inicio.html#empezar"]').count(),0)
   assert.equal(await menu.locator('a[href="/unidades.html?unidad='+unit.id+'"]').innerText(),'Editar unidad')
   const project=page.locator('a[href="/unidades.html?proyecto='+unit.id+'"]')
-  assert.equal(await project.innerText(),'Volver al proyecto')
+  assert.equal(await project.getAttribute('aria-label'),'Volver al proyecto')
   await shot('menu-proyecto')
   await keyboard('Escape')
   await project.click()
@@ -191,6 +168,5 @@ try {
 } finally {
   writeFileSync(join(dir,'menu.json'),JSON.stringify(report,null,2)+'\n')
   await browser?.close()
-  server.closeAllConnections()
-  server.close()
+  await host.close()
 }
