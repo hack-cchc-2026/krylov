@@ -1,3 +1,5 @@
+import { canUseInDesign } from './products.js'
+
 // Solo se proponen SKU de las líneas cobradas. El servidor confirma cada
 // propuesta completa con preview, incluida la geometría y las piezas propias.
 function candidates(state,{kind,sku,qty}) {
@@ -7,7 +9,7 @@ function candidates(state,{kind,sku,qty}) {
   const [width,depth,height]=state.limits?.[kind] ?? []
   const ceiling=height ?? (state.unit?.geometry ? state.unit.geometry.height*100 : 240)
   return state.catalog.filter(p=>p.kind===kind && (!fixed || p.sku===sku) &&
-    (p.status==='listed' || p.status==='unknown') && Number.isSafeInteger(p.price) && p.price>0 &&
+    canUseInDesign(p) && Number.isSafeInteger(p.price) && p.price>0 &&
     (p.maxUnits==null || p.maxUnits>=qty) &&
     (!width || p.width<=width && p.depth<=depth && p.height<=ceiling)
   ).map(item=>{

@@ -3,10 +3,10 @@ import { productsText } from './product-detail.js'
 
 const money=n=>'$'+n.toLocaleString('es-CL')
 const label=kind=>categories[kind][0]
-const change=(delta,estimated)=>{
+const change=delta=>{
   if (!Number.isSafeInteger(delta)) return ''
   if (!delta) return ' Mismo subtotal de productos.'
-  return ' '+(delta<0?'Ahorras ':'Sube ')+money(Math.abs(delta))+' en productos'+(estimated?' según referencia.':'.')
+  return ' '+(delta<0?'Ahorras ':'Sube ')+money(Math.abs(delta))+' en productos.'
 }
 const measurements=item=>[item.width,item.depth,item.height].every(n=>Number.isFinite(n)&&n>0)
   ? [item.width,item.depth,item.height].map(n=>n.toLocaleString('es-CL')).join(' por ')+' cm de ancho, fondo y alto.'
@@ -25,15 +25,14 @@ function describe(state,list,kind,{position,detail}) {
   const chosen=position?options[position-1]:current
   if (!chosen || !current) return 'Revisa las opciones de la lista actual.'
   const baseline=chosen.sku===current.sku?options.find(model=>model.initial):current
-  const pending=chosen.status!=='listed'
-  const diff=baseline && baseline.sku!==chosen.sku?
-    change((chosen.price-baseline.price)*line.qty,pending || baseline.status!=='listed'):''
+  const diff=baseline && baseline.sku!==chosen.sku?change((chosen.price-baseline.price)*line.qty):''
+  const pending=chosen.status!=='listed' || diff && baseline.status!=='listed'
   const title=position?'Opción '+position+'. ':label(kind)+'. '
   if (detail==='measurements') return title+measurements(chosen)
   if (detail==='difference' && !diff) return 'Elige otra opción para comparar con la actual.'
   const price=!Number.isSafeInteger(chosen.price)?'Precio pendiente. ':line.qty>1?
     productsText({...line,subtotal:chosen.price*line.qty})+'. ':money(chosen.price)+' por unidad. '
-  return title+price+(detail==='difference'?'':measurements(chosen))+diff+(pending?' Precio por verificar.':'')
+  return title+price+(detail==='difference'?'':measurements(chosen))+diff+(pending?' Precio de referencia.':'')
 }
 
 // El índice se resuelve sobre una lista estable de esta visita. Solo la
@@ -124,14 +123,15 @@ export async function catalogAction({name,args},host,assertCurrent,initialList) 
       (option.selected?' (sin cambio).':'.')
   }
   const pending=option.status!=='listed' || state.quote.lines.some(line=>line.kind===kind && line.status==='unknown')
-  const difference=option.selected?' Ya estaba elegida.':line?.qty>1?' '+productsText(line,delta)+'.':change(delta,pending)
+  const note=pending?' Precio de referencia.':''
+  const difference=option.selected?' Ya estaba elegida.':line?.qty>1?' '+productsText(line,delta)+'.':change(delta)
   if (criteria.sort && ['cheapest','expensive'].includes(criteria.sort)) {
     const rank=criteria.sort==='cheapest'?'menor':'mayor'
     return option.name+' · '+money(option.price)+'. Es el '+rank+' precio compatible.'+
-      (option.selected?' Ya estaba en 3D.':change(delta,pending))+(pending?' Precio y stock por verificar.':'')
+      (option.selected?' Ya estaba en 3D.':change(delta))+note
   }
   if (compact && line && framed!==false)
-    return productsText(line,delta)+'.'+(pending?' Precio y stock por confirmar.':'')
-  const result='Opción '+index+' en 3D.'+difference+(pending?' Precio por verificar.':'')
+    return productsText(line,delta)+'.'+note
+  const result='Opción '+index+' en 3D.'+difference+note
   return result+(framed===false?' No pude encuadrar la pieza.':'')
 }

@@ -1,4 +1,5 @@
 import { spaces } from './room-space.js'
+import { canUseInDesign } from './host/products.js'
 import { btn, day, icon, money, delta, product, esc } from './ui.js'
 
 const close = btn('home','','close','round','Volver al departamento')
@@ -173,7 +174,7 @@ export function externalSummary(q) {
 }
 // «Total verificado» solo cuando no queda ningún precio, stock ni costo por confirmar.
 export const priceState=(q,complete=true)=>!q.unverified && complete && q.lines.every(l=>l.status==='listed') && !externalSummary(q).pending
-  ?'Total verificado':'Precio provisional'
+  ?'Total verificado':q.unverified?'Precios de referencia':'Precio provisional'
 export function marketCost(draft) {
   const {quote:q}=draft
   const oldest = Math.min(...q.lines.map(l=>Date.parse(product(draft,l.sku).checkedAt)))
@@ -184,8 +185,8 @@ export function marketCost(draft) {
     <div class="sum"><span>Subtotal</span><strong>${money(q.total)}</strong></div>
     <small>Despacho y montaje por cotizar</small>
     ${q.feasible?'':`<small class="danger">${esc(q.reasons[0])}</small>`}
-    <button type="button" class="check-price ${confirmed?'':'danger'}" data-action="refresh">
-    ${icon('undo')}${confirmed?'Precios del '+time.format(oldest):'Actualizar precios y disponibilidad'}</button>
+    <button type="button" class="check-price" data-action="refresh">
+    ${icon('undo')}${confirmed?'Precios del '+time.format(oldest):'Precios de referencia · Actualizar'}</button>
     </div>${btn('start',(draft.sale?'Guardar propuesta':q.feasible?'Crear propuesta':'Revisar propuesta')+icon('arrow'),'','primary')}`
 }
 export function marketDock(s) {
@@ -198,7 +199,7 @@ export function marketDock(s) {
     <div class="all-in"><small>${complete?'Con servicios':'Solo productos'} · ${priceState(q,complete)}</small><h1>${money(total+extras.external)}</h1></div>
     ${extras.direct?`<div class="install"><small>Gastos directos</small><b>${money(extras.direct)}</b></div>`:''}
     <div class="install"><small>Fecha objetivo</small><b>${day(p.deadline)}</b></div>
-    <span class="balance ${!q.feasible||q.unverified?'danger':''}">${!q.feasible?esc(q.reasons[0]):q.unverified?'Precios por verificar':complete?'Costos ingresados por el usuario':'Despacho y montaje por cotizar'}</span>
+    <span class="balance ${!q.feasible?'danger':''}">${!q.feasible?esc(q.reasons[0]):complete?'Costos ingresados por el usuario':'Despacho y montaje por cotizar'}</span>
     ${prepared?btn('print','Guardar PDF','save','change'):btn('edit','Personalizar','tune','change')}
     ${btn(q.feasible?'review':'resolve',(prepared?'Ver pedidos':q.feasible?'Pedidos':'Ver soluciones')+icon('arrow'),'','primary')}
   </section>`
@@ -233,14 +234,15 @@ export function marketDetail(s,kind,option,after,rates,fromQuote=false,sku=s.set
     const p=product(s,a.sku)
     return `<button type="button" data-action="compare:${p.sku}" class="line ${p.sku===option?'selected':''}">
       <span>${esc(p.name)}<small>${esc(p.finish)} · ${p.width.toLocaleString('es-CL')} cm</small>
-      <small>${p.status==='listed'?esc(p.local.text):p.status==='excluded'?'Excluido':p.status==='sold'?'Agotado en línea':'Precio por verificar'}</small></span>
+      <small>${p.status==='listed'?esc(p.local.text):p.status==='excluded'?'Excluido':p.status==='sold'?'Agotado en línea':'Precio de referencia'}</small></span>
       <b>${money(p.price)}</b></button>`
   }).join('')
-  const text = {sold:esc(item.error || 'Sin disponibilidad web'),excluded:'Fuera de tu propuesta en '+esc(s.settings.district),unknown:esc(item.error || 'Por verificar'),listed:'Disponible en línea'}[item.status]
+  const reference=item.availability==='listed'?'Precio de referencia':esc(item.error || 'Precio de referencia')
+  const text = {sold:esc(item.error || 'Sin disponibilidad web'),excluded:'Fuera de tu propuesta en '+esc(s.settings.district),unknown:reference,listed:'Disponible en línea'}[item.status]
   const checked=Date.parse(item.checkedAt)
   const original = product(s,sku)
   const rate=rates?.get(item.sku)
-  const status = item.status==='listed'?'':'danger'
+  const status = canUseInDesign(item)?'':'danger'
   const url = item.image
   const units=qty+(qty>1?' unidades':' unidad')
   const header=fromQuote?btn('review','Cotización · '+units,'chevron','quote-back','Volver a la cotización'):
@@ -264,7 +266,7 @@ export function marketDetail(s,kind,option,after,rates,fromQuote=false,sku=s.set
         ${btn('before','Original','',after?'':'active')}${btn('after','Alternativa','',after?'active':'')}</div>`:''}
       ${after?`<p>${delta(alternative.total-s.quote.total)} · Productos ${money(alternative.total)}</p>
         ${!alternative.feasible?`<small class="danger">${esc(alternative.reasons[0])}</small>`:''}
-        ${btn('accept','Aceptar cambio','check','primary wide','',locked||item.status!=='listed'||!alternative.feasible)}`:''}
+        ${btn('accept','Aceptar cambio','check','primary wide','',locked||!canUseInDesign(item)||!alternative.feasible)}`:''}
       ${!after||locked?btn('lock',locked?'Liberar selección':'Conservar esta pieza','lock','soft wide'):''}
       ${original.status==='excluded' ? btn('restore:'+sku,'Volver a incluir '+esc(original.name),'undo','wide')
         : !after && !locked ? `<div class="exclude-piece" data-qty="${qty}">
@@ -279,7 +281,10 @@ export function marketDetail(s,kind,option,after,rates,fromQuote=false,sku=s.set
 }
 export function marketIssue(s) {
   const plan=s.savings
-  const pending=s.quote.unverified && s.quote.lines.some(l=>l.status==='excluded' || l.status==='sold')
+  // Sin una sugerencia de compra vigente aún se puede comparar en 3D.
+  const replacement=!plan && s.quote.lines.find(({kind,sku,status})=>
+    (status==='excluded' || status==='sold') && s.settings.choices[kind]===sku &&
+    !s.settings.locks.includes(kind) && s.alternatives[kind]?.some(a=>a.feasible && canUseInDesign(product(s,a.sku))))
   return `<div class="row"><small class="kicker">Revisión de productos</small>${close}</div>
     <h2>Ajustar propuesta</h2><p>${esc(s.quote.reasons.join(' '))}</p>
     ${s.quote.lines.filter(l=>l.status==='excluded').map(l=>btn('restore:'+l.sku,'Volver a incluir '+esc(product(s,l.sku).name),'undo','wide')).join('')}
@@ -287,8 +292,7 @@ export function marketIssue(s) {
       ${Object.entries(plan.choices).map(([kind,sku])=>`<p>${esc(product(s,s.settings.choices[kind]).name)} → <b>${esc(product(s,sku).name)}</b></p>`).join('')}
       ${btn('save','Aplicar cambios','check','primary wide')}`:s.missing?.length?
       '<p>El subtotal incluye piezas todavía sin ubicar. La compra queda bloqueada.</p><a href="/unidades.html?unidad='+esc(s.unit?.id || s.id)+'" target="_top">Revisar mi plano</a>':
-      pending ? `<p>Falta verificar precios y disponibilidad para encontrar un reemplazo.</p>
-        ${btn('refresh','Actualizar disponibilidad','refresh','primary wide')}` :
+      replacement ? btn('pick:'+replacement.kind,'Comparar alternativas','compare','primary wide') :
       '<p>Revisa el tope o las piezas protegidas.</p>'}
     ${btn('edit','Personalizar','tune','soft wide')}${btn('review','Ver todos los productos','layers','wide')}`
 }

@@ -18,6 +18,10 @@ function valid(criteria) {
   })
 }
 
+// La ficha y el chat pueden diseñar con precios de referencia. Preparar
+// pedidos exige una nueva lectura de precio y stock en la tienda.
+export const canUseInDesign=item=>item?.status==='listed' || item?.status==='unknown'
+
 // El motor ya ha validado espacio, presupuesto y compatibilidad de cada
 // sustitución. Se conserva su orden de recomendación para resolver empates.
 function available(state,kind) {
@@ -30,7 +34,7 @@ function available(state,kind) {
   const models=new Map(catalog.filter(p=>p.kind===kind).map(p=>[p.sku,p]))
   const candidates=(alternatives[kind] || []).filter(p=>p.feasible && p.sku!==current).map(p=>p.sku)
   if (quote.feasible) candidates.push(current)
-  const skus=new Set(candidates.filter(sku=>['listed','unknown'].includes(models.get(sku)?.status)))
+  const skus=new Set(candidates.filter(sku=>canUseInDesign(models.get(sku))))
   return {models,skus,current}
 }
 

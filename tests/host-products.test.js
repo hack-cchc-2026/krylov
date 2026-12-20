@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {listings} from '../market/catalog.js'
 import {assess,evaluate,selection} from '../market/quote.js'
 import {searchProducts,resolveProducts} from '../public/host/products.js'
+import {marketDetail,marketIssue} from '../public/shop.js'
 
 function sample(current='a') {
   const catalog=[
@@ -96,6 +97,41 @@ test('la referencia del precio y los números sobreviven a cambiar de modelo, la
     alter(copy)
     assert.deepEqual(resolveProducts(copy,list),[])
   }
+})
+
+test('la ficha permite aceptar los mismos modelos de referencia que el chat y mantiene las restricciones',()=>{
+  const settings={work:true,district:'Ñuñoa',locks:[],priority:'style',style:'natural',
+    budget:5_000_000,keys:'2099-01-01',deadline:'2099-01-15'}
+  const catalog=assess(listings,settings,settings.keys)
+  settings.choices=selection(catalog,settings)
+  const state=evaluate(settings,catalog)
+  const button=(kind,sku)=>marketDetail(state,kind,sku,true).match(/<button [^>]*data-action="accept"[^>]*>/)[0]
+  for(const kind of ['sofa','chair','coffee','bed','fridge']){
+    const options=resolveProducts(state,searchProducts(state,kind)).filter(p=>!p.selected)
+    assert.ok(options.length,kind)
+    for(const item of options){
+      assert.equal(item.status,'unknown')
+      assert.doesNotMatch(button(kind,item.sku),/disabled/)
+      assert.match(marketDetail(state,kind,item.sku,true),/Precio de referencia/)
+    }
+  }
+  const excluded=assess(listings,settings,settings.keys,[settings.choices.sofa])
+  const issue=evaluate(settings,excluded)
+  assert.equal(issue.savings,null)
+  assert.match(marketIssue(issue),/data-action="pick:sofa"/)
+  const alternative=state.alternatives.sofa.find(a=>a.feasible)
+  const item=state.catalog.find(p=>p.sku===alternative.sku)
+  for(const status of ['sold','excluded']){
+    item.status=status
+    assert.match(button('sofa',item.sku),/disabled/)
+  }
+  item.status='unknown'
+  settings.locks=['sofa']
+  assert.match(button('sofa',item.sku),/disabled/)
+  settings.locks=[]
+  alternative.feasible=false
+  alternative.reasons=['Excede el tope.']
+  assert.match(button('sofa',item.sku),/disabled/)
 })
 
 test('filtra por todas las palabras del nombre y por capacidad en el catálogo real',()=>{

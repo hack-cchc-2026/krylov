@@ -14,7 +14,7 @@ const facts = `<details><summary>¿Qué queda incluido?</summary>
 export function previewPrice(draft) {
   if (!draft) return ''
   const { quote: q } = draft
-  const conditions=draft.sale ? (q.unverified?'Precios por verificar':'Sin servicios') : esc(draft.settings.district)
+  const conditions=draft.sale ? (q.unverified?'Precios de referencia':'Sin servicios') : esc(draft.settings.district)
   if(draft.market)return `<div class="preview-price" aria-live="polite"><span>Productos · ${conditions}</span><b>${money(q.total)}</b>
     ${draft.omitted?.length?'<small>Queda fuera de la propuesta · '+esc(draft.omitted.join(', '))+'.</small>':''}
     ${q.feasible?'':'<small class="danger">'+esc(q.reasons[0])+'</small>'}</div>`
@@ -99,7 +99,7 @@ function estimatePanel(editor) {
   const difference=settings.budget-quote.total
   const pending=quote.lines.some(line=>line.status!=='listed')
   return `<section class="catalog-estimate" aria-label="Cotización de productos">
-    <small>Borrador · Solo productos${pending?' · Precios por verificar':''}</small>
+    <small>Borrador · Solo productos${pending?' · Precios de referencia':''}</small>
     <div><b>${money(quote.total)}</b> de ${money(settings.budget)}</div>
     <span>${difference<0?'Sobre el tope por ':'Disponible para productos '}${money(Math.abs(difference))}</span>
     <details><summary>Ver ${quote.units} productos</summary>
@@ -119,7 +119,7 @@ function comparison(editor) {
     models.map((item,i)=>{
       const size=[item.width,item.depth,item.height].map(n=>n.toLocaleString('es-CL')).join(' × ')+' cm'
       const price=money(item.price*qty)+(qty===2?' el par':qty>1?' por '+qty:'')
-      const pending=item.status==='listed'?'':' · Precio por verificar'
+      const pending=item.status==='listed'?'':' · Precio de referencia'
       const suggested=i===0 && editor.options.criteria?.sort==='recommended'
       const state=item.selected?'En 3D':item.initial?'Volver al original':'Probar'
       const image=item.image?'<img alt="" referrerpolicy="no-referrer" src="'+esc(item.image)+'">':''

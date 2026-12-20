@@ -1,4 +1,5 @@
 import { money, product } from '../ui.js'
+import { canUseInDesign } from './products.js'
 
 export function productsText({kind,qty,subtotal},difference) {
   const units=qty===1?'1 unidad':qty+(kind==='chair'?' sillas':kind==='night'?' veladores':' unidades')
@@ -39,9 +40,9 @@ export function arrangeProduct(panel,base,kind,sku,draft,originalSku=base.settin
   amount.textContent=productsText({...line,subtotal:products},sku?subtotal-base.quote.total:undefined)
   const conditions=document.createElement('small')
   const pending=model.status==='unknown'
-  conditions.textContent=[pending?'Precio por verificar':model.status==='listed'?'':status?.textContent,
+  conditions.textContent=[pending?'Precio de referencia':model.status==='listed'?'':status?.textContent,
     available?'': 'Despacho y montaje por cotizar'].filter(Boolean).join(' · ')
-  if (pending || accept?.disabled) conditions.className='danger'
+  if (accept?.disabled || !canUseInDesign(model)) conditions.className='danger'
   summary.append(amount,conditions)
   if (base.sale && kind==='tv') {
     const note=document.createElement('small')
@@ -56,7 +57,7 @@ export function arrangeProduct(panel,base,kind,sku,draft,originalSku=base.settin
     const item=product(base,row.dataset.action.slice('compare:'.length))
     if (!item) continue
     const availability=row.querySelector('small:last-child')
-    if (item.status==='listed') availability?.remove()
+    if (item.status==='listed' || pending && item.status==='unknown') availability?.remove()
     row.querySelector('b').textContent=money(item.price*qty)+(qty===2?' el par':'')
     row.setAttribute('aria-pressed',String(item.sku===model.sku))
     if (base.settings.locks.includes(kind)) row.disabled=true
@@ -75,8 +76,8 @@ export function arrangeProduct(panel,base,kind,sku,draft,originalSku=base.settin
       if (existing?.matches('small.danger')) {
         reason.textContent=existing.textContent
         existing.remove()
-      } else reason.textContent=pending?'Para aceptar, verifica el precio y la disponibilidad en Pedidos.':
-        base.settings.locks.includes(kind)?'Libera esta selección antes de aceptar.':'No se puede aceptar sin disponibilidad confirmada.'
+      } else reason.textContent=base.settings.locks.includes(kind)?'Libera esta selección antes de aceptar.':
+        'Este modelo no está disponible para la propuesta.'
       accept.setAttribute('aria-describedby',reason.id)
       accept.before(reason)
     }

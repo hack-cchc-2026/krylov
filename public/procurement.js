@@ -26,10 +26,13 @@ function link(url, label, title) {
   return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(title)}">${label} ${icon('open')}</a>`
 }
 
+// El resumen identifica los precios de referencia. Reservar los avisos
+// individuales para faltantes y problemas concretos de la tienda.
+const referencePrice=item=>item.status==='unknown' && item.availability==='listed'
 function orderLine(s, sku, sidebar) {
   const item = product(s, sku)
   const { qty, subtotal, status, error } = lineFor(s, sku)
-  const warning = error || {sold:'Sin disponibilidad',unknown:'Por verificar',excluded:'Excluido'}[status]
+  const warning = !referencePrice(item) && (error || {sold:'Sin disponibilidad',unknown:'Por verificar',excluded:'Excluido'}[status])
   const action = status === 'excluded' ? 'restore' : 'exclude'
   const label = status === 'excluded' ? 'Restaurar' : 'Excluir'
   return `<li class="order-item" data-sku="${esc(sku)}">
@@ -134,7 +137,7 @@ function breakdown(s, sidebar) {
 // Una misma caída de red o un catálogo antiguo pueden afectar a muchas
 // fichas. Agrupar las causas y dejar el detalle junto a cada producto.
 function pendingPrices(s) {
-  const pending=s.quote.lines.filter(l=>l.status==='unknown')
+  const pending=s.quote.lines.filter(l=>l.status==='unknown' && !referencePrice(product(s,l.sku)))
   const groups=Object.groupBy(pending,l=>l.error || 'Ficha sin verificar')
   return Object.entries(groups).map(([reason,lines])=>{
     const physical=reason==='Solo en tienda física'

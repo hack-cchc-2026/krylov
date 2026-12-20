@@ -10,12 +10,12 @@ import { copyRequest, ordersPanel } from '../public/procurement.js'
 const code='CLIENT01'
 const clock=()=> '2026-12-15'
 const checkedAt = '2026-12-15T16:00:00Z'
-function setup(change=()=>({})) {
+function setup(change=()=>({}),day=clock) {
   const dir=mkdtempSync(join(tmpdir(),'habita-purchase-'))
   const reader=async items=>new Map(await Promise.all(items.map(async item=>[item.sku,{
     price:item.price, availability:'listed', checkedAt, validUntil:clock(), ...await change(item),
   }])))
-  const store=createMarketStore(dir,reader,clock)
+  const store=createMarketStore(dir,reader,day)
   const act=(type,values={})=>store.act(code,{type,version:store.get(code).version,...values})
   const create=(patch={})=>act('configure',{patch})
   return {store,reader,dir,act,create}
@@ -30,6 +30,27 @@ test('el flujo comercial rechaza cambios de inventario ficticios y autorizacione
   await assert.rejects(create({district:'<desconocido>'}),/requisitos/)
   await assert.rejects(create({url:'https://example.com'}),/desconocido/)
   assert.deepEqual(store.get(code),state)
+})
+
+test('cambiar el sofá con precio de referencia guarda el subtotal sin consultar tiendas ni habilitar un pedido',async()=>{
+  let reads=0
+  const {act,create,store}=setup(()=>{
+    reads++
+    return {availability:'unknown',error:'Sin conexión con la tienda'}
+  },()=> '2099-01-01')
+  const initial=await create()
+  const next=initial.alternatives.sofa.find(a=>a.feasible)
+  const saved=await create({choices:{sofa:next.sku}})
+  assert.equal(reads,0)
+  assert.equal(store.get(code).settings.choices.sofa,next.sku)
+  assert.equal(saved.quote.total,next.total)
+  assert.ok(saved.quote.unverified)
+  assert.match(ordersPanel(saved),/Precios de referencia/)
+  assert.doesNotMatch(ordersPanel(saved),/Precio vencido/)
+  const attempt=await act('prepare')
+  assert.ok(reads>0)
+  assert.equal(attempt.prepared,null)
+  assert.match(ordersPanel(attempt),/Sin conexión con la tienda/)
 })
 
 test('un cambio de precio incluso favorable impide preparar la versión anterior',async()=>{

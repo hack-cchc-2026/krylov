@@ -32,5 +32,5 @@ export function estimateText({quote,settings},lowest) {
     if (extra>0) return 'Sin combinación confirmada por '+money(budget)+'. '+label+' en la prueba por '+money(lowest || quote.total)+'.'
     return 'No encontré una combinación compatible. Revisa los límites del plano.'
   }
-  return label+' por '+money(quote.total)+' de '+money(budget)+'.'+(pending?' Precios por verificar.':'')
+  return label+' por '+money(quote.total)+' de '+money(budget)+'.'
 }

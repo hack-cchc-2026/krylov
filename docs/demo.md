@@ -9,7 +9,7 @@ Ejecuta `pnpm visita` y abre la dirección local que imprime la terminal. Antes 
 1. En la portada, pulsa **Usar plano de ejemplo**. Se abre Arrayán 604 amoblado. Pulsa **Hablar con HABITA** y pide un puesto de trabajo dentro del presupuesto.
 2. Muestra la distribución, el total de productos y la diferencia frente al tope. Si el pedido excede el presupuesto, ajusta una condición con el comprador. Confirma el diseño.
 3. Recorre la unidad. Deja que el jurado elija qué pieza cambiaría.
-4. Desde **Pedidos**, despliega una tienda, pulsa **Cambiar** junto a una pieza y elige **Excluir de mi propuesta**. La decisión solo afecta a esa propuesta y comuna. Revisa la alternativa antes de aceptarla.
+4. Toca el mueble en 3D o entra en **Pedidos → Cambiar**. Elige un modelo en **Otras opciones** y pulsa **Aceptar cambio**. El diseño se guarda con el subtotal actualizado, aunque la tienda todavía no haya confirmado los precios de referencia. **Preparar pedidos** vuelve a consultar precios y disponibilidad.
 
 ## Una dirección y dos despachos
 

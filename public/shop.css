@@ -1,7 +1,6 @@
 .check-price { padding: 7px 0 0; font-size: 12px; color: var(--muted); gap: 5px; }
 .check-price svg, .source-link svg { width: 14px; height: 14px; }
 .check-price:hover, .source-link:hover { text-decoration: underline; background: transparent; }
-.check-price.danger { color: var(--rust); }
 .product-title { text-wrap:balance; overflow-wrap:anywhere; line-height:1.1; }
 .product-shop { display:flex; align-items:center; gap:14px; }
 .product-shop b { font-size:19px; }
