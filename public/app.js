@@ -131,6 +131,9 @@ let visit, originView, detailDraft, lastTrial, transitions
 const folded=()=>panel==='edit' && !!editor.folded
 let messageTimer, speech, draftTimer, refreshing, backgroundPrices
 let opening = false
+const editable=()=>!vendor && !s.prepared && !s.approved && !s.readOnly && s.editable!==false
+const autoSave=()=>!!visit && s.id===id && !!s.sale && editable()
+let saving=false, queuedStyle, failedDecision
 let reviewed = null
 let lens = params.get('vista') === '3d' ? 'inside' : 'photo'
 let previewRoom = 'inside'
@@ -197,11 +200,14 @@ function syncViewLink() {
   if (location.search!==search) history.replaceState(null,'',search)
 }
 async function selectStyle(name, limits = fixed, show = false) {
+  const decide=show && autoSave()
+  const patch={...stylePatch(name),...limits}
   const index = ++requestIndex
   sampling = index
   try {
-    const draft = await call({ type: 'preview', version: s.version, patch: { ...stylePatch(name), ...limits } })
-    if (index !== requestIndex || !browsing() || draft.version !== s.version) return
+    const draft = await previewProduct(patch,index)
+    if (panel || started && !decide) return
+    if (decide && draft.settings.style!==name) throw new Error('No se pudo aplicar ese estilo.')
     sample = name
     fixed = limits
     offer = draft
@@ -213,8 +219,10 @@ async function selectStyle(name, limits = fixed, show = false) {
     if (s.market && show && !furnished) {
       furnished = true
       scene.furnish(draft,true)
-    } else display()
+    } else if (started) scene.display(draft,true)
+    else display()
     render()
+    if (decide) await saveDecision(patch,draft)
   } catch (error) {
     if (index === requestIndex) {
       render()
@@ -383,7 +391,7 @@ function unitMenu() {
     ${arrangementMenu()}
     ${s.sale?'<button type="button" data-action="offers" aria-haspopup="dialog" aria-controls="offer-dialog" hidden>'+icon('layers')+'Cotización</button>':''}
     ${visibleReturn() ? '' : returnLink(exit)}
-    ${salesEnabled && s.unit ? `<a class="sales-list" target="_top" href="${salesHref({unit:s.unit})}">${icon('layers')}Propuestas</a>`:''}
+    ${salesEnabled && s.unit ? `<a class="sales-list" target="_top" href="${esc(s.sale && exit.href.startsWith('/ventas.html') ? exit.href : salesHref(s))}">${icon('layers')}Propuestas</a>`:''}
     ${salesEnabled?`<a target="_top" href="/unidades.html">${icon('home')}Mis proyectos</a>`:`<a target="_top" href="/inicio.html">${icon('home')}Inicio</a>`}
   </div>` : `<small>${ref(s)} · Simulación</small>
     ${!paired ? `<a class="provider-link" target="_blank" href="/?s=${id}&proveedor" rel="noopener">${icon('open')} Abrir proveedor</a>` : ''}
@@ -785,7 +793,7 @@ function takeBrief() {
     return brief.text.trim()
   } catch { return '' }
 }
-function receive(next) {
+function receive(next,own=false) {
   if (next.id!==id || visit && (!!next.sale!==!!s.sale || next.unit?.id!==s.unit.id)) {
     visit?.destroy()
     return
@@ -797,6 +805,23 @@ function receive(next) {
   if (s && (s.version > next.version || s.approved || (s.version === next.version && !next.approved))) return
   const prev = s
   s = next
+  if (own) {
+    // La escena ya muestra la decisión. Confirmarla no debe interrumpir un
+    // fundido, invalidar el turno de voz ni volver a encuadrar la cámara.
+    if (browsing()) room=lens==='inside'?previewRoom:'home'
+    started=true
+    offer=fixed=lastTrial=detailDraft=null
+    sample=s.settings.style
+    furnished=true
+    failedDecision=null
+    if (panel==='edit') {
+      editor.preview=s
+      editor.patch={}
+    }
+    render()
+    if (panel==='edit') editor.initial=JSON.stringify(readForm())
+    return
+  }
   if (prev && visit) {
     objectFocus=null
     lastTrial=detailDraft=null
@@ -1076,6 +1101,54 @@ async function act(type, values = {}, version = s.version) {
     visit?.refresh()
   }
 }
+// Cada visor pertenece a una sola propuesta. Mientras configure está en curso
+// la última paleta solicitada espera la versión confirmada de la anterior.
+async function saveDecision(patch,draft) {
+  if (!autoSave() || waiting || draft && (draft.id!==id || draft.version!==s.version))
+    throw new Error('Cambió la propuesta. Revisa la selección.')
+  if (draft && s.configured && JSON.stringify(draft.settings)===JSON.stringify(s.settings)) return
+  const version=s.version
+  waiting=saving=true
+  try {
+    const next=await call({type:'configure',version,patch})
+    if (!autoSave() || next.id!==s.id || !next.sale || next.unit?.id!==s.unit.id ||
+        ['photoModel','photoModels','furnitureMoves'].some(key=>key in patch &&
+          JSON.stringify(next.settings[key])!==JSON.stringify(patch[key])) ||
+        s.version!==version || next.version!==version+1 || !next.configured ||
+        draft && JSON.stringify(next.settings)!==JSON.stringify(draft.settings))
+      throw new Error('No se pudo confirmar el diseño. Revisa la versión de la propuesta.')
+    receive(next,true)
+    if (!draft) display()
+    if (draft) toast('Diseño guardado en la propuesta',2400)
+  } catch (error) {
+    queuedStyle=null
+    if (autoSave() && (draft || s.version!==version)) {
+      // No se reenvía automáticamente una configuración sobre cambios ajenos.
+      failedDecision=patch
+      if (s.version!==version || panel!=='edit' && started) {
+        if (panel!=='edit') openEditor()
+        editor.patch=patch
+        editor.preview=null
+        const index=++requestIndex
+        render()
+        await showDraft(patch,index).catch(()=>{})
+        if (panel==='edit' && index===requestIndex) render()
+      }
+      error=new Error('Cambio sin confirmar. Revisa la propuesta antes de guardar. '+error.message)
+      toast(error.message,6500)
+    }
+    throw error
+  } finally {
+    waiting=saving=false
+    visit?.refresh()
+    const next=queuedStyle
+    queuedStyle=null
+    if (next && autoSave()) {
+      if (next.action==='sample' && !panel) selectStyle(next.value,null,true)
+      else if (next.action==='style' && panel==='edit') tryStyle(next.value)
+    }
+  }
+}
 async function configure(patch, version = s.version) {
   const first = !started
   opening = first
@@ -1085,6 +1158,7 @@ async function configure(patch, version = s.version) {
     if (s.version !== version && !problem()) home()
     return
   }
+  failedDecision=null
   if (s.approved) return home()
   if (problem()) {
     if (panel !== 'detail') resolve()
@@ -1250,11 +1324,18 @@ function navigateView(name,zoom,camera=scene) {
 }
 function mountVisit() {
   transitions=presentation(scene,stage,align)
-  const editable=()=>!s.prepared && !s.approved
   const available=()=>editable() && !waiting && !sampling && !playing && wipe===null &&
     (!panel || panel==='detail' || panel==='edit' && !editor.thinking && !!editor.preview && app.querySelector('#request')?.checkValidity())
   return startVisit({
     scene, notify:toast, editable, available, stopDictation, rememberTrial, undoTrial,
+    autoSave,commit:saveDecision,
+    restore({patch,state}) {
+      if (panel!=='edit' || state.id!==s.id || state.version!==s.version) return
+      editor.patch=patch
+      editor.preview=state
+      display()
+      render()
+    },
     arrive:transitions.arrive,cancelMotion:transitions.cancel,
     reply(answer,shortcut) {
       // Guardamos la respuesta verificada, nunca el audio ni una transcripción
@@ -1461,7 +1542,7 @@ async function previewProduct(patch,index,check) {
   const version=s.version
   const trial=await call({type:'preview',version,patch})
   if (index!==requestIndex || version!==s.version || trial.version!==version ||
-    trial.id!==id || trial.unit?.id!==s.unit?.id || !!trial.sale!==!!s.sale) throw new Error('Cambió la visita o el borrador.')
+    s.market && (trial.id!==id || trial.unit?.id!==s.unit?.id || !!trial.sale!==!!s.sale)) throw new Error('Cambió la visita o el borrador.')
   check?.(trial)
   return trial
 }
@@ -1564,7 +1645,7 @@ async function tryStyle(name) {
     await showDraft(patch, index)
     if (index !== requestIndex || panel !== 'edit') return
     editor.patch = patch
-    if (name !== 'exact') {
+    if (name !== 'exact' && !autoSave()) {
       room = 'inside'
       scene.move(room)
     }
@@ -1574,6 +1655,8 @@ async function tryStyle(name) {
     }
     editor.thinking = false
     render()
+    if (name!=='exact' && autoSave() && editor.preview.settings.style===name && !editor.needsReview)
+      await saveDecision(patch,editor.preview)
   } catch (error) {
     if (index === requestIndex) toast(error.message)
   }
@@ -1610,7 +1693,7 @@ function dictate() {
 }
 app.onsubmit = async (e) => {
   e.preventDefault()
-  if(document.body.hasAttribute('data-photo-editing'))return
+  if(waiting || document.body.hasAttribute('data-photo-editing'))return
   visit?.invalidate()
   if (e.target.hasAttribute('data-costs')) {
     const {delivery,assembly}=e.target.elements
@@ -1635,6 +1718,7 @@ app.onsubmit = async (e) => {
     toast('Revisa el aviso y confirma si quieres seguir con estos valores.')
     return
   }
+  if (autoSave() && started && !pendingChanges(true)) return home()
   await configure(patch)
 }
 app.addEventListener('focusout',e=>{
@@ -1783,7 +1867,7 @@ function foldEditor(value) {
 }
 function closePanel() {
   if (folded()) return foldEditor(false)
-  if (protectDraft() && panel==='edit' && pendingChanges(true)) return confirmLeave(()=>home())
+  if (protectDraft() && panel==='edit' && pendingChanges(true)) return confirmLeave(()=>{failedDecision=null; home()})
   home()
 }
 function protectDraft() {
@@ -1791,12 +1875,13 @@ function protectDraft() {
 }
 // Atrás, recargar o cerrar pestaña no pasan por los enlaces del visor.
 function guardSaleDraft(event) {
-  if (waiting || pendingChanges()) {
+  if (waiting || sampling && autoSave() || pendingChanges()) {
     event.preventDefault()
     event.returnValue=true
   }
 }
 function pendingChanges(keepPreview=false) {
+  if (failedDecision) return true
   if (protectDraft() && !started && !keepPreview && initialPreview!==JSON.stringify(limitsForOffer())) return true
   if (panel==='edit' && editor.initial) {
     const patch=readForm()
@@ -1812,7 +1897,7 @@ function pendingChanges(keepPreview=false) {
 app.onclick = async (e) => {
   const exit=e.target.closest('a[href^="/inicio.html"],a[href^="/unidades.html"],a[href^="/ventas.html"]')
   if (exit && !paired && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) {
-    if (waiting) {
+    if (waiting || sampling && autoSave()) {
       e.preventDefault()
       toast('Espera a que se guarden los cambios.')
     } else if (pendingChanges()) {
@@ -1825,9 +1910,14 @@ app.onclick = async (e) => {
     return
   }
   const button = e.target.closest('[data-action]')
-  if (!button || waiting) return
-  if (sampling && ['edit','chat','start','extendOffer'].includes(button.dataset.action)) return
+  if (!button) return
   const [action, value] = button.dataset.action.split(':')
+  if (waiting) {
+    if (saving && ['sample','style'].includes(action) && value!=='exact') queuedStyle={action,value}
+    else if (saving) toast('Espera a que se guarden los cambios.')
+    return
+  }
+  if (sampling && ['edit','chat','start','extendOffer','photo','moveFurniture'].includes(action)) return
   if (visit && ['home','style','sample','start','edit','view','lens','sun','plus','minus','wipe','reopen','undo',
     'accept','save','prepare','refresh','later','clearChat','review','chatCatalog','catalog','pick','replay',
     'write','lighting','compare','before','after','reject','preferences','chat','lock','exclude','restore'].includes(action))

@@ -91,13 +91,22 @@ export function createActions(viewer) {
           assertCurrent(next.revision)
           const {settings,quote} = next.state
           if (Object.keys(delta).some(k=>settings[k]!==delta[k])) return 'Revisa el diseño en el visor.'
+          // Cotizar un límite (incluso con escritorio) sigue siendo una simulación.
+          const decision=!cap && totalUf===undefined && totalClp===undefined &&
+            (delta.style || delta.work!==undefined) && host.autoSave?.() &&
+            calls.every(c=>['previewDesign','setView','setLighting','readQuote'].includes(c.name))
+          if (decision) {
+            const saved=await host.accept(next.revision)
+            assertCurrent(saved.revision)
+          }
           if (!comparing && !calls.some(call=>call.name==='setView')) {
             if (delta.work && next.state.placements.some(place=>place.kind==='desk')) setView('workspace')
             else if (delta.work===false || cap) setView('home')
           }
           if (cap) messages.push(estimateText(next.state,next.lowest))
           else if (!quote.feasible) messages.push('El borrador tiene restricciones. Revisa el espacio y el tope de productos.')
-          else if (delta.work!==undefined) messages.push(delta.work?'Puesto de trabajo en el borrador.':'Retiré el puesto de trabajo.')
+          else if (delta.work!==undefined) messages.push(delta.work?
+            decision?'Puesto de trabajo guardado en la propuesta.':'Puesto de trabajo en el borrador.':'Retiré el puesto de trabajo.')
           else messages.push('Preferencias actualizadas.')
         }
         if (totalUf!==undefined) limit={unit:'UF',value:totalUf}
