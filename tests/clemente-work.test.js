@@ -71,3 +71,25 @@ test('la API solo incorpora el puesto solicitado y conserva la decisión al reca
     checkWork(await api(id),false)
   }
 })
+
+test('el despacho conocido se suma al catálogo activo del 604 con o sin puesto de trabajo',async t=>{
+  const {startHost,call}=await import('./offers/host.js')
+  const {seed604}=await import('./offers/journey.js')
+  const {CATALOG_TOTAL,PRICES,termsOf}=await import('./offers/fixtures.js')
+  const host=await startHost()
+  t.after(async()=>{
+    await host.close()
+    rmSync(host.dataDir,{recursive:true,force:true})
+  })
+  const terms=termsOf({sellers:{'IKEA Chile':{deliveryClp:30000}}})
+  const {saleId}=await seed604(host.baseUrl,{terms})
+  for(const patch of [{},{work:true}]) {
+    const result=await call(host.baseUrl,'/api/visits/'+saleId+'/offers/read-quote',{method:'POST',body:{patch,revision:0}})
+    assert.equal(result.status,200)
+    const {quote}=result.body
+    assert.equal(quote.catalogClp,patch.work?CATALOG_TOTAL:CATALOG_TOTAL-PRICES.desk-PRICES.office)
+    assert.equal(quote.knownClp,quote.catalogClp+30000)
+    assert.equal(quote.totalClp,null)
+    assert.ok(quote.pending.length>=3)
+  }
+})
