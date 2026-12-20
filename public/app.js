@@ -1,7 +1,7 @@
 import { daylightButton, daylightControls } from './daylight.js'
 import { startVisit } from './host/visit.js'
 import { presentation } from './host/presentation.js'
-import { includesServices, mergePatch } from './host/commands.js'
+import { hasWorkspace, includesServices, mergePatch, missingWorkspace, workspacePatch } from './host/commands.js'
 import { frameObject, frameRoom, roomViews, roomAt, zoomLevels } from './host/rooms.js'
 import { categories, optionsFor, propose } from './host/alternatives.js'
 import { furnitureKey, legacyFurnitureKey } from './photo/furniture.js'
@@ -1309,6 +1309,8 @@ async function saveDecision(patch,draft) {
         s.version!==version || next.version!==version+1 || !next.configured ||
         draft && JSON.stringify(next.settings)!==JSON.stringify(draft.settings))
       throw new Error('No se pudo confirmar el diseño. Revisa la versión de la propuesta.')
+    if (draft && patch.work && hasWorkspace(draft) && !hasWorkspace(next))
+      throw new Error('No se confirmó el escritorio con su silla.')
     if (patch.removedFurniture) {
       const confirmed=new Set(next.settings.removedFurniture ?? [])
       if (confirmed.size!==patch.removedFurniture.length || patch.removedFurniture.some(key=>!confirmed.has(key)) ||
@@ -1656,6 +1658,10 @@ async function interpret(fromBrief=false) {
   try {
     if(refreshing!==undefined)await backgroundPrices
     if(key!==requestIndex || panel!=='edit')return
+    // El intérprete devuelve también los campos pendientes. Si work ya está
+    // guardado, omitirlo distingue un pedido nuevo de un simple cambio de estilo.
+    const pending={...patch}
+    if (visit && pending.work===s.settings.work) delete pending.work
     const plan = await call({
       type: 'interpret',
       version: s.version,
@@ -1664,13 +1670,15 @@ async function interpret(fromBrief=false) {
       history:editor.history?.slice(-4).map(turn=>({
         q:turn.q.slice(0,160),a:turn.a.slice(0,175),focus:turn.focus,work:turn.work,mode:turn.mode,search:turn.search,
       })),
-      pending: patch,
+      pending,
     })
     if (key !== requestIndex || panel !== 'edit' || plan.version !== s.version) return
     if (visit && plan.search && plan.message?.startsWith('No pude confirmar precio y stock'))
       plan.message='Hay modelos con esos filtros. La tienda no confirmó el precio y las unidades disponibles. Puedes revisar las fichas en el catálogo.'
     const previous=editor.preview?.settings
-    const proposed={...patch,...plan.patch}
+    const wantsWorkspace=visit && !plan.sensitive && !plan.needsReview && !pending.work && plan.patch.work===true
+    const changes=wantsWorkspace?workspacePatch(previous ?? s.settings,plan.patch):plan.patch
+    const proposed={...patch,...changes}
     const requested=visit && !plan.sensitive && !plan.needsReview && proposed.budget!==patch.budget
     const totalClp=requested && includesServices(question) ? proposed.budget : null
     // Las combinaciones del intérprete se calcularon para productos. Si el
@@ -1689,6 +1697,12 @@ async function interpret(fromBrief=false) {
       if (!answer || key!==requestIndex || panel!=='edit' || plan.version!==s.version) return
       plan.message=answer
     }
+    if (wantsWorkspace && !hasWorkspace(editor.preview)) {
+      plan.message=missingWorkspace
+      plan.needsReview=true
+    } else if (wantsWorkspace && changes.removedFurniture && !estimate && !totalClp) {
+      plan.message='Puesto de trabajo en el borrador. '+estimateText(editor.preview)
+    }
     editor = { ...editor,needsReview:false,...plan,patch:editor.patch }
     if (s.market) {
       editor.mode=provider
@@ -1702,7 +1716,7 @@ async function interpret(fromBrief=false) {
       const changed=plan.focus && previous?.choices[plan.focus]!==next.choices[plan.focus]
       // La toma frontal del living deja el escritorio fuera de cuadro.
       // En un plano propio el puesto puede estar en otra habitación.
-      if (visit && !plan.sensitive && next.work && (!previous?.work || plan.focus==='desk' || plan.focus==='office')) {
+      if (visit && !plan.sensitive && hasWorkspace(editor.preview) && (wantsWorkspace || !previous?.work || plan.focus==='desk' || plan.focus==='office')) {
         navigateView('workspace')
       } else if (!plan.sensitive && fromBrief && next.work) {
         room=loadedPlan?'home':'inside'

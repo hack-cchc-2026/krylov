@@ -1,4 +1,4 @@
-import { validCall } from './commands.js'
+import { hasWorkspace, missingWorkspace, validCall, workspacePatch } from './commands.js'
 import { planTurn } from './plan.js'
 import { catalogAction } from './catalog-actions.js'
 import { estimateText } from './estimate.js'
@@ -92,16 +92,23 @@ export function createActions(viewer) {
             (delta.style || delta.work!==undefined) && host.autoSave?.() &&
             calls.every(c=>['previewDesign','setView','setLighting','readQuote'].includes(c.name))
           const simulate=cap?estimate:decision?host.choose:preview
-          const next=await simulate(delta,revision)
+          const next=await simulate(workspacePatch(state.settings,delta),revision)
           assertCurrent(next.revision)
           const {settings,quote} = next.state
+          const missing=delta.work && !hasWorkspace(next.state)
+          if (missing || delta.work && decision && !quote.feasible) {
+            host.discard?.(before,next.revision)
+            return missing ? missingWorkspace :
+              'No guardé el puesto de trabajo. Revisa el espacio y el presupuesto de la propuesta.'
+          }
           if (Object.keys(delta).some(k=>settings[k]!==delta[k])) return 'Revisa el diseño en el visor.'
           if (decision) {
             const saved=await host.accept(next.revision)
             assertCurrent(saved.revision)
+            if (delta.work && !hasWorkspace(saved.state)) return 'No se confirmó el escritorio con su silla. Revisa la propuesta.'
           }
           if (!comparing && !calls.some(call=>call.name==='setView')) {
-            if (delta.work && next.state.placements.some(place=>place.kind==='desk')) setView('workspace')
+            if (delta.work) setView('workspace')
             else if (delta.work===false || cap) setView('home')
           }
           if (cap) messages.push(estimateText(next.state,next.lowest))
