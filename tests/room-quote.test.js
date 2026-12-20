@@ -13,6 +13,17 @@ import {marketDetail} from '../public/shop.js'
 
 const id='prueba'
 const beds=s=>s.placements.filter(p=>p.kind==='bed')
+
+test('una primera vista rechazada no añade un producto descubierto al catálogo de otra propuesta',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'habita-catalogo-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const unit={geometry:validateGeometry(separateKitchen)}
+  const store=createMarketStore(dir,undefined,()=>'2026-12-19',()=>unit)
+  const before=store.preview('otra',{}).catalog
+  assert.throws(()=>store.preview(id,{choices:{fridge:'15273'},removedFurniture:['invalido']}),/distribución/)
+  assert.deepEqual(store.preview('otra',{}).catalog,before)
+})
+
 function session(t,stock=10) {
   const dir=mkdtempSync(join(tmpdir(),'habita-propuesta-'))
   t.after(()=>rmSync(dir,{recursive:true,force:true}))

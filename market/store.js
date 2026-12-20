@@ -73,19 +73,26 @@ function retainMoves(settings,placements) {
   settings.furnitureMoves=Object.fromEntries(Object.entries(settings.furnitureMoves).filter(([id])=>keys.has(id)))
 }
 
-function applyRemovals(current,next,placements) {
-  const removed=next.removedFurniture
+function applyRemovals(current,next,placements,previous) {
   const prior=new Set(current.removedFurniture)
   const places=new Map(placements.map((p,i)=>[furnitureKey(placements,i),p]))
   const protectedPiece=kind=>current.locks.includes(kind) || next.locks.includes(kind)
-  for(const id of removed) {
-    // Una plaza puede faltar temporalmente al cambiar de estilo o de tamaño.
-    if(prior.has(id))continue
-    const place=places.get(id)
-    check(place,'El mueble no está en esta distribución.')
-    check(!protectedPiece(place.kind) && !(place.kind==='console' && protectedPiece('tv')),
-      'Primero libera la pieza protegida.')
-  }
+  const removed=next.removedFurniture.map(id=>{
+    const place=places.get(id) ?? previous?.find(p=>p.id===id)
+    if(!prior.has(id)) {
+      check(place,'El mueble no está en esta distribución.')
+      check(!protectedPiece(place.kind) && !(place.kind==='console' && protectedPiece('tv')),
+        'Primero libera la pieza protegida.')
+    }
+    if(places.has(id))return id
+    // El distribuidor puede trasladar un conjunto a otro recinto. Solo
+    // camas y veladores se repiten en grupos independientes por dormitorio.
+    const [,kind,index]=id.split(':')
+    if(!index || kind==='bed' || kind==='night')return id
+    return placements.find(p=>p.kind===kind && p.id===p.roomId+':'+kind+':'+index)?.id ?? id
+  })
+  check(new Set(removed).size===removed.length,'Revisa la lista de muebles retirados.')
+  next.removedFurniture=removed
   if(!removed.length || !next.furnitureMoves)return
   // Traducir los movimientos antiguos en la distribución íntegra. Después
   // del filtro, una dirección por índice podría apuntar a otro ejemplar.
@@ -170,8 +177,10 @@ function configure(state, patch, preview, geometry) {
   }
   // Una sustitución compara la misma plaza. Solo cambios de programa,
   // estilo o tallas explícitas piden una distribución nueva.
+  let previous
   if(geometry) {
     const base=state.design ?? distribution(current,state.items,geometry)
+    previous=base.placements
     if(!preview) {
       state.designHistory ??= []
       state.designHistory[state.history.length]=base
@@ -217,7 +226,7 @@ function configure(state, patch, preview, geometry) {
     if(resize && next.furnitureMoves && !patch.furnitureMoves)retainMoves(next,state.design.placements)
   }
   if('removedFurniture' in patch || next.removedFurniture.length)
-    applyRemovals(current,next,state.design?.placements ?? distribution(next,state.items,geometry).placements)
+    applyRemovals(current,next,state.design?.placements ?? distribution(next,state.items,geometry).placements,previous)
   if (!preview) state.history.push(current)
   state.settings=next
   state.configured=true
@@ -306,7 +315,7 @@ export function createMarketStore(dir, reader=createReader(), clock=today, getPr
     const unit=getUnit(id)
     const revision=unit?digest(unit):undefined
     if (!state) {
-      const initial=start(id,day,inventory(unit),unit?.district)
+      const initial=start(id,day,[...inventory(unit)],unit?.district)
       state={...initial,revision,planRevision:planDigest(unit?.geometry)}
       if(!preview) {
         save(state)

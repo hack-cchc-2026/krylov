@@ -152,6 +152,27 @@ test('retirar el escritorio retira su posición y deshacer recupera la instancia
   assert.deepEqual(restored.settings.furnitureMoves,{'desk:0':move})
 })
 
+test('cambiar el estilo no reincorpora el escritorio aunque cambie de recinto',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'habita-estilo-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const {width,depth,walls}=tracePlan({...info,data},55)
+  const unit={geometry:{width,depth,walls,scale:'area',height:2.55}}
+  const store=createMarketStore(dir,undefined,()=>'2026-12-19',()=>unit)
+  const save=patch=>store.act('estilo',{type:'configure',patch,version:store.get('estilo').version})
+  const natural=await save({work:true,style:'natural'})
+  const desk=s=>s.placements.find(p=>p.kind==='desk')
+  const original=desk(natural).id
+  const target=desk(store.preview('estilo',{style:'clay'})).id
+  assert.notEqual(original,target)
+  await save({removedFurniture:[original]})
+  for(const [style,key] of [['clay',target],['natural',original]]) {
+    const s=await save({style})
+    assert.deepEqual(s.settings.removedFurniture,[key])
+    assert.ok(!desk(s) && !s.quote.lines.some(l=>l.kind==='desk'))
+    assert.equal(s.quote.lines.find(l=>l.kind==='office').qty,1)
+  }
+})
+
 test('un enlace conserva las medidas declaradas y las estimadas, incluso al girar o si falta un eje',async t=>{
   const {id,store,save}=setup(t)
   const transform={...free,...size}
