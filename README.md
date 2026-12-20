@@ -1,69 +1,87 @@
-# Krylov
+![HABITA · Un piloto para cada comprador. Planta amoblada de Olivo 604, con el escritorio junto a la ventana.](docs/habita/habita.webp)
 
-Repositorio del equipo **Krylov** en el Hack 2026 CChC (18 al 20 de diciembre de 2026).
+**Krylov · Hack 2026 CChC · [Track 3 — Agentes para la cadena de valor](https://innovacion.cchc.cl/hack2026cchc)**
 
-**Track:** Agentes para la obra
+**HABITA es un agente para la sala de ventas inmobiliaria.** El comprador quiere saber si le caben sus muebles y cuánto le costará lo que falta. El ejecutivo abre el plano de la unidad, prueba alternativas con él en 3D y le entrega una cotización por vendedor durante la visita.
 
-[HABITA V2 · Aportes de cada rama, cambios desde main y V1, y pruebas](docs/HABITA_V2.md)
+[Ver cotización de ejemplo](docs/habita/cotizacion-arrayan-604.pdf) · [Recorrer Olivo en video](https://github.com/hack-cchc-2026/krylov/raw/refs/heads/main/public/atelier/portada/propuesta.mp4) · [Probar HABITA](#probar-habita)
 
-## Agregar un mueble desde una foto o un enlace
+## ¿Me alcanza para amoblar el 604?
 
-[Guía de inicio, generación y guardado](docs/mueble-por-foto.md). Configura `OPENAI_API_KEY` en `.env`, ejecuta `pnpm visita` y abre **Usar plano de ejemplo → ⋯ Más opciones → Agregar un mueble**. Elige **Subir foto**, para un mueble propio o uno visto en otra parte, o **Pegar enlace**, para un producto de una tienda. Con un enlace, HABITA lee las medidas declaradas y elige la foto donde el producto se ve más aislado. La detección y la elección de la foto funcionan en el equipo. Solo **Generar** envía la imagen elegida, y las medidas si hay ficha, al servicio de visión.
+En **Arrayán 604, Ñuñoa**, el comprador necesita un escritorio y dos dormitorios en 65 m². Baja su presupuesto de $2.500.000 a $2.000.000. HABITA conserva ambas camas y el puesto de trabajo cambiando solo el sofá y dos sillas.
 
-## Probar el recorrido completo en local
+| Equipamiento | Primera propuesta | Propuesta ajustada | Diferencia |
+| --- | ---: | ---: | ---: |
+| Sofá de dos cuerpos | KIVIK · $499.990 | Valestrini · $189.990 | −$310.000 |
+| Dos sillas de comedor | LISABO · $119.980 | SANDSBERG · $25.980 | −$94.000 |
+| Otras 14 unidades | $1.774.860 | $1.774.860 | $0 |
+| **17 unidades** | **$2.394.830** | **$1.990.830** | **−$404.000** |
 
-Con Node.js 24 o posterior y las dependencias instaladas, ejecuta `npm run visita` y abre [Mis proyectos](http://127.0.0.1:4173/unidades.html). Puedes cambiar el puerto con `PORT=4180 npm run visita`. Ambas direcciones usan la misma biblioteca de Olivo, Arrayán y tus proyectos en `.data/visitas/biblioteca` o dentro de `HABITA_DATA/visitas/biblioteca`.
+Quedan **$9.170** del presupuesto de productos. Los precios son referencias en pesos chilenos. El [PDF de esta propuesta](docs/habita/cotizacion-arrayan-604.pdf) detalla los cuatro vendedores, enlaza cada producto y deja pendientes el despacho y el armado.
 
-Los planos, los PDF completos y las portadas se guardan en el proyecto con sus vistas previas. Puedes descargar los originales desde la ficha de la unidad o la sección de portada. Para recuperar imágenes antiguas, abre **Mis proyectos** una vez desde el perfil, la dirección y el puerto donde las guardaste. HABITA importa las copias locales disponibles sin reemplazar ni restaurar archivos que ya cambiaste en el proyecto.
+[![Vista real de HABITA con el plano de Arrayán 604, los muebles elegidos y el subtotal de $1.990.830 en Pedidos. Abrir la planta completa.](docs/habita/pedidos.webp)](docs/habita/arrayan-604.webp)
 
-En la misma sala, `/` e `/inicio.html` muestran la misma portada. **Usar plano de ejemplo** abre Arrayán 604 de 65 m² amoblado. **Cargar proyecto** permite registrar una unidad o varios pisos, subir planos por tipología y asignarlos a los departamentos. En **Mis proyectos** puedes retomar el recorrido o editar la ficha. En el visor, **Más opciones → Cotización** muestra los importes conocidos y los costos pendientes.
+## Del plano a los carritos
 
-`pnpm start` abre una biblioteca persistente aparte, sin los dos proyectos de demostración iniciales. También conserva los archivos en el servidor local. Consulta la [guía de proyectos](docs/unidades.md) y la [investigación sobre tipologías y orientación solar](docs/proyectos-investigacion.md).
+1. **El jefe de sala valida el plano.** Importa un PDF o una imagen, calibra la escala y revisa los recintos. Puede reutilizar la tipología en otros pisos o reflejarla para unidades en espejo.
+2. **El comprador prueba sus muebles.** Agrega una pieza por foto o enlace, corrige sus medidas y la mueve en 2D o 3D. Si bloquea una puerta, HABITA impide guardar esa posición. Los muebles propios quedan fuera del cobro.
+3. **El agente ajusta la propuesta.** Interpreta el encargo por voz o texto. El [planificador](public/host/budget.js) filtra por medidas, cantidades y piezas protegidas. Prioriza cambiar pocos modelos. El [motor de cotización](market/quote.js) recalcula cada alternativa completa antes de mostrar el borrador.
+4. **El comprador aprueba los cambios.** Si [retira una de las dos sillas de comedor](tests/clemente-removal.test.js), queda una en el plano, una en la cotización y una por pedir. Puede [buscar alternativas en 12 tiendas](docs/catalogo.md) y abrir carritos por portal.
 
-En cualquier unidad o propuesta editable puedes pulsar **Hablar con HABITA** y decir «Prueba otro sofá». Sin clave de Realtime, el visor intenta reconocer una frase con el servicio de voz del navegador. Para escuchar las respuestas, elige una voz instalada en **Más opciones → Respuesta**.
+**Qué verificamos en tiendas.** En [carritos reales de invitado](docs/carritos.md#límite-comprobado-el-15-de-diciembre-de-2026) comprobamos dos sillas en IKEA ($119.980), una cama en Rosen ($449.990) y un refrigerador en Sodimac ($279.990). Las tiendas pidieron identificación para avanzar. El stock en destino y la entrega quedaron pendientes. El comprador completa el pago en cada tienda.
 
-En **Planta**, toca el suelo para entrar. En el interior, arrastra para mirar y vuelve a tocar el suelo para caminar. También puedes usar **WASD**.
+## Por qué empezar en la sala de ventas
 
-Para redistribuir el departamento, toca un mueble y pulsa **Mover y girar** o elige un ejemplar en **Más opciones → Mover muebles**. La TV se mueve con el rack. En **Más opciones → Agregar un mueble**, puedes agregar varias piezas por foto o enlace, una por vez. Abre **Mis muebles** en ese mismo diálogo para revisar, editar o quitar cualquiera de ellas.
+La CChC registró [35.000 departamentos terminados sin vender](https://portalgremial.cchc.cl/documents/431409/539255/Informe%2BNacional%2BInmobiliario%2BINI%2B2do%2Btrimestre%2B2026.pdf/7578c238-7d22-81f7-1cb4-aa0a505c3e29?t=1794246790777#page=10) en el segundo trimestre de 2026. Queremos empezar por proyectos de entrega inmediata donde un mismo plano sirve para atender a muchos compradores.
 
-Alterna entre **2D** y **3D** sin perder la posición, el giro ni la herramienta. Puedes arrastrar el mueble a través de paredes. Para girarlo, mantén **Shift** al arrastrar. Solo puedes cambiar el tamaño de los modelos creados desde una foto subida. Usa **Tamaño** o arrastra con **Ctrl** o **⌘**. Si el borde queda rojo, elige un espacio libre para habilitar **Aplicar**. Después abre **Editar propuesta** y guarda los cambios.
+El ejecutivo guarda un diseño y un monto por visita, agenda el próximo contacto y registra la reserva cuando la inmobiliaria la confirma. Una unidad admite [varias propuestas y una sola reserva vigente](tests/sales.test.js).
 
-Consulta el [mapa de navegación](docs/recorridos.md). Con Chromium instalado, `pnpm test:proyectos` comprueba la carga y las vistas previas. `pnpm test:visita` y `pnpm test:movilidad` verifican el recorrido. Para probar el editor sin gastar créditos de API, ejecuta `pnpm test:foto`, `pnpm test:enlace` y `pnpm test:muebles` desde la raíz del clon.
+**Piloto propuesto · 10 UF por 30 días en una sala.** En 20 visitas consecutivas mediríamos minutos hasta cotizar y reservas a siete días por visitante, incluidos quienes se van sin propuesta. Compararíamos con visitas previas de la misma tipología y canal. [El precio y el efecto sobre reservas están por validar](docs/ventas.md#qué-medir-en-sala).
 
-## Distribución por recinto
+## Probar HABITA
 
-En **Cargar proyecto → Recintos**, revisa los usos sugeridos, el dormitorio principal y el acceso. Para una cocina separada, elige **Cocina** en ese recinto. Para fijar el mesón, marca **Frente de cocina** sobre un muro. Marca **Lavadora** donde exista una conexión. La [guía de proyectos](docs/unidades.md#de-la-imagen-a-la-planta) explica cómo cambiar y reflejar el plano.
-
-En **Usar plano de ejemplo → Personalizar → Camas y comedor** puedes elegir la cama de cada dormitorio y pedir hasta 2, 4 o 6 puestos. Revisa las omisiones antes de guardar. El subtotal incluye los productos colocados, con la TV cuando hay rack. El mesón forma parte de la arquitectura.
-
-Para comparar la cocina separada con su espejo, ejecuta `pnpm visita:recintos`. Abre primero el enlace de la sala de ventas que imprime la terminal. En **Propuestas**, selecciona la unidad 701 o su espejo 702 y pulsa **Abrir en 3D**. Ambas usan el mismo plano sintético de 70 m². Esta sala es temporal e incluye Arrayán y Olivo.
-
-Ejecuta `pnpm catalogo:inventario` para crear [el inventario local](evidence/recintos/inventario.html) con miniaturas, dimensiones y fichas. Para probar distribución, precios, reflejos y controles móviles sin consultar tiendas, ejecuta `pnpm test:recintos` con Chromium instalado.
-
-## Consumo de API en la terminal
-
-Al ejecutar `pnpm visita` o `pnpm start`, la terminal muestra los tokens, el costo estimado en USD por respuesta y el acumulado de voz, generación de muebles y consultas de texto. En voz, el navegador envía al servidor el conteo al terminar cada turno. Los importes solo se muestran en la terminal. Si falta el conteo o la tarifa, el registro indica que el acumulado es parcial.
-
-Para ver cuánto queda de un presupuesto de prueba, añade `HABITA_BUDGET_USD=5.00` a tu `.env` y reinicia. El presupuesto se reinicia con el servidor y permite seguir usando la API al agotarse. El cálculo usa las [tarifas estándar de OpenAI](https://developers.openai.com/api/docs/pricing) de los modelos configurados por defecto. Consulta el saldo real de la cuenta en [Facturación](https://platform.openai.com/settings/organization/billing/overview).
-
-## Visor y voz de HABITA
-
-Usa Node.js 24 o posterior y pnpm 11.25.0. Desde la raíz del repositorio ejecuta `pnpm install --frozen-lockfile` y luego `pnpm start`. En macOS también puedes iniciar el servidor con doble clic en [Iniciar-HABITA.command](Iniciar-HABITA.command).
-
-Abre [Inicio](http://127.0.0.1:4173/), entra en **Mis proyectos** y elige **Ver en 3D**. Si el edificio tiene varios departamentos, entra primero en **Ver unidades**. Si la biblioteca está vacía, usa **Cargar proyecto** o guarda el plano de ejemplo desde Inicio. Pulsa **Hablar con HABITA** y autoriza el uso del micrófono. Para detener el servidor pulsa Ctrl+C en la terminal que lo inició.
-
-Cada integrante debe configurar su propia clave de OpenAI con acceso a Realtime. El servidor prioriza `OPENAI_API_KEY` del entorno o del archivo local `.env` ignorado por Git. En macOS, si falta esa variable, lee `~/Library/Application Support/HABITA/clave.txt` al iniciar cada conversación. Para preparar ese archivo privado sin sobrescribir una clave anterior, ejecuta en Terminal:
+Usa Node.js 24 o posterior, pnpm 11.25.0 y un navegador con WebGL 2. Arrayán funciona sin clave de API.
 
 ```sh
-(
-  umask 077
-  dir="$HOME/Library/Application Support/HABITA"
-  mkdir -p "$dir" && touch "$dir/clave.txt" && chmod 600 "$dir/clave.txt" && open -a TextEdit "$dir/clave.txt"
-)
+pnpm install --frozen-lockfile
+pnpm visita
 ```
 
-Guarda únicamente la clave en texto plano. Evita pegarla en el código, en `.env.example` o en un commit. El visor funciona sin clave para las visitas sin voz.
+1. Abre la [sala de ventas](http://127.0.0.1:4173/ventas.html) y pulsa **Nueva propuesta**. Elige **Arrayán 604** y escribe un alias.
+2. En **¿Qué necesita?** escribe «Trabajo desde casa, estilo Natural, hasta 2,5 millones. Conserva la cama.» y pulsa **Diseñar en 3D**.
+3. En **Conversar** envía «Ajusta el presupuesto a 2000000». Comprueba el subtotal de **$1.990.830**.
+4. Pulsa **Guardar propuesta → Pedidos → PDF**. Si ya preparaste los pedidos, elige **Guardar PDF**.
 
-[Iniciar-voz.command](Iniciar-voz.command) es un diagnóstico opcional e independiente en el puerto 4174. Solicita una clave si no está exportada en la terminal y comprueba el acceso a Realtime antes de arrancar. Para el uso diario basta con el puerto 4173.
+| Comando | Qué comprueba |
+| --- | --- |
+| `node --test tests/arrayan-budget.test.js` | Reproduce ambos subtotales sin consultar tiendas y verifica las 14 unidades que se conservan. |
+| `pnpm test` | 599 pruebas de lógica, geometría, propuestas, precios y pedidos en esta versión. |
+| `pnpm encargo` | Abre una visita en Chromium y verifica que el escritorio solicitado aparece en la planta. |
+| `pnpm test:cotizacion` | Descarga el PDF antes y después de preparar carritos simulados. Verifica montos, enlaces y privacidad. |
 
-Ejecuta `pnpm test` para comprobar los cambios. El [diagnóstico de voz](docs/host-diagnostico-realtime.md) recoge observaciones de una versión anterior y propuestas de trabajo.
+Las dos últimas pruebas requieren Chrome o Edge (para Edge, usa `BROWSER=msedge`). La [guía local](docs/guia-local.md) cubre proyectos propios, controles, voz y consumo de API.
+
+## Cómo está construido
+
+| Componente | Tecnología y decisión |
+| --- | --- |
+| [Planos y visor](docs/unidades.md) | PDF.js y Sharp procesan los planos. Three.js y WebGL 2 dibujan el departamento. Las [pruebas de geometría](tests/catalog-shapes.test.js) contrastan los modelos con sus medidas. El catálogo incluye 138 referencias 3D en 13 categorías y ocho estilos. |
+| [Agente](public/host/) | JavaScript con reglas locales, LM Studio opcional y OpenAI Realtime por WebRTC para voz. Las herramientas validan cada cambio contra el estado de la visita. |
+| [Muebles propios](docs/mueble-por-foto.md) | ONNX Runtime detecta el objeto localmente. Con `OPENAI_API_KEY`, visión interpreta la foto elegida. El navegador genera la geometría editable y exporta GLB. |
+| [Propuestas](property/sales.js) y [pedidos](checkout/) | Node.js, módulos ES y archivos JSON locales con control de versiones por propuesta. Playwright opera los portales y [jsPDF](public/quote/pdf.js) genera la cotización en el navegador. |
+
+El prototipo está pensado para un equipo de confianza. Antes de operar con varias inmobiliarias falta aislar accesos por empresa y visita. Las consultas en vivo dependen de cada portal y pueden requerir identificación.
+
+## Equipo y desarrollo durante el hack
+
+Somos **Krylov**. Partimos en el Track 2, Agentes para la obra. Al enfocar el proyecto en la coordinación entre inmobiliaria, comprador y tiendas, pasamos al **Track 3, Agentes para la cadena de valor**. El hack permitía cambiar de track.
+
+| Diciembre de 2026 | Avance en el repositorio |
+| --- | --- |
+| 18 · [Base de partida](https://github.com/hack-cchc-2026/krylov/tree/b4dc77395ec5a890f531d5f0fb80bb0da538008f) | Integramos los componentes previos del motor, catálogo, visor 3D, proyectos y pedidos. |
+| 19 · [Cambios de la versión integrada](https://github.com/hack-cchc-2026/krylov/compare/b4dc77395ec5a890f531d5f0fb80bb0da538008f...d3ca8c83a21030fea7ec487e4319990596225766) | Conectamos el recorrido por recintos, la voz, las piezas por foto o enlace y el ajuste de presupuesto con la propuesta del comprador. |
+| 20 · [Entrega de la cotización](https://github.com/hack-cchc-2026/krylov/commit/44e49fde0cf13120eb6f4d0893305a58ef180b65) | Verificamos la escala del plano, sincronizamos las cantidades al retirar piezas, protegimos cambios simultáneos y cerramos el flujo con el PDF por vendedor. |
+
+[Franco](https://github.com/Francoreinoso) trabajó en proyectos y planos, [Clemente](https://github.com/clementeferrer) en mobiliario y visor 3D, y [Rodrigo](https://github.com/Silent-math) en el agente, voz y cotización. Usamos Codex como apoyo en desarrollo, pruebas y documentación.
+
+[Historial técnico](docs/HABITA_V2.md) · [Pruebas de integración](docs/ensayo.md) · [Pedidos y descarga del PDF](docs/carritos.md#descargar-la-cotización)
