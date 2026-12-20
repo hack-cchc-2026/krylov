@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {mkdtempSync,readdirSync} from 'node:fs'
+import {mkdtempSync,readdirSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {once} from 'node:events'
@@ -86,6 +86,34 @@ test('el visor aísla las selecciones por comprador, conserva la propuesta base 
   portfolio.act({type:'update',id:a.id,layout:'Terraza'})
   for(const id of [a.id,first.id,second.id])assert.equal(market.get(id).unit.layout,'Terraza')
   await assert.rejects(market.act(second.id,{type:'configure',version:two.version,patch:{}}),{status:409})
+})
+
+test('la etiqueta de escritorio sigue la pieza guardada al retirar, reabrir y deshacer',async t=>{
+  const {dir,sales,market,apply,find,a}=setup()
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const {sale:{id}}=sales.act(create(a.id))
+  await apply(id,{work:true})
+  assert.equal(find(id).saved.work,true)
+  market.preview(id,{removedFurniture:['desk:0']})
+  assert.equal(find(id).saved.work,true)
+  const removed=await apply(id,{removedFurniture:['desk:0']})
+  assert.equal(removed.settings.work,true)
+  assert.equal(removed.quote.lines.some(line=>line.kind==='desk'),false)
+  assert.equal(find(id).saved.work,false)
+  assert.equal(find(id).saved.total,removed.quote.total)
+
+  // Las fichas antiguas copiaban la preferencia aunque el escritorio se hubiese retirado.
+  const file=join(dir,'sales',id+'.json')
+  const record=JSON.parse(readFileSync(file,'utf8'))
+  record.sale.saved.work=true
+  writeFileSync(file,JSON.stringify(record))
+  const again=setup(undefined,dir)
+  assert.equal(again.find(id).saved.work,false)
+  assert.equal(readFileSync(file,'utf8'),JSON.stringify(record))
+  await again.market.act(id,{type:'undo',version:removed.version})
+  assert.equal(again.find(id).saved.work,true)
+  await again.apply(id,{removedFurniture:['office:0']})
+  assert.equal(again.find(id).saved.work,true)
 })
 
 test('la próxima fecha se valida en Chile y la reserva conserva lo elegido al registrarla',async()=>{

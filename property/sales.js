@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { today, validDate } from '../engine/calendar.js'
+import { activeFurniture } from '../public/photo/furniture.js'
 import { newId } from './index.js'
 
 function check(ok, message, status=400) {
@@ -31,7 +32,16 @@ export function createSales(dir, portfolio, day=today) {
     index.set(sale.id,{request,sale,prepared:!!state?.prepared})
   }
   for(const file of readdirSync(folder)){
-    if(/^[A-Z0-9]{8}\.json$/.test(file))remember(read(file.slice(0,8)))
+    if(!/^[A-Z0-9]{8}\.json$/.test(file))continue
+    const record=read(file.slice(0,8))
+    const {sale,state}=record
+    // Corregir en memoria las fichas antiguas sin recalcular precios ni tocar las reservas.
+    if(sale.saved?.work && state?.settings) {
+      const placements=(state.frozenDesign ?? state.design)?.placements
+      const removed=state.settings.removedFurniture
+      sale.saved.work=placements ? activeFurniture(placements,removed).some(p=>p.kind==='desk') : !removed?.includes('desk:0')
+    }
+    remember(record)
   }
   function commit(record){
     const target=path(record.sale.id)
@@ -112,7 +122,8 @@ export function createSales(dir, portfolio, day=today) {
     const sale=structuredClone(row.sale)
     if(quote && state.configured){
       const at=new Date().toISOString()
-      const {style,budget,work}=state.settings
+      const {style,budget}=state.settings
+      const work=quote.lines.some(line=>line.kind==='desk' && line.qty>0)
       sale.saved={style,budget,total:quote.total,work,at,version:state.version}
       sale.version++
       sale.updatedAt=at
